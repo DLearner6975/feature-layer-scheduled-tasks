@@ -1,6 +1,6 @@
-# PostgreSQL Sync Worker
+# Neon + Drizzle Sync Worker
 
-This project includes a production-oriented synchronization pipeline for importing data from an external ArcGIS-style Feature Layer into PostgreSQL with incremental updates, batch upserts, run logging, and hybrid delete handling.
+This project includes a production-oriented synchronization pipeline for importing data from an external ArcGIS-style Feature Layer into Neon Postgres with Drizzle ORM/Kit, incremental updates, batch upserts, run logging, and hybrid delete handling.
 
 ## What It Does
 
@@ -16,11 +16,22 @@ This project includes a production-oriented synchronization pipeline for importi
 
 ## Database Setup
 
-Apply the migration before calling the sync routes:
+The app uses Drizzle schema definitions in `src/lib/db/schema.ts` and connects through Neon’s serverless driver.
+
+For a brand-new Neon database, push the current schema:
 
 ```bash
-psql "$DATABASE_URL" -f db/migrations/001_sync_tables.sql
+pnpm db:push
 ```
+
+For future schema changes, generate and apply Drizzle migrations:
+
+```bash
+pnpm db:generate
+pnpm db:migrate
+```
+
+The original SQL baseline still lives in `db/migrations/001_sync_tables.sql` and should match the Drizzle schema.
 
 ## Environment
 
@@ -35,6 +46,8 @@ Required variables:
 - `DATABASE_URL`
 - `CRON_SECRET`
 - `SOURCE_FEATURE_LAYER_URL`
+
+`DATABASE_URL` should point to your Neon database, typically using the pooled connection string with `sslmode=require`.
 
 Useful optional variables:
 

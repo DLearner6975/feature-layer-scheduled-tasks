@@ -30,13 +30,13 @@ const softDeleteMissingRecordsMock = vi.fn();
 const finishSyncRunSuccessMock = vi.fn();
 const finishSyncRunFailureMock = vi.fn();
 const fetchFeatureBatchesMock = vi.fn();
-const getSqlMock = vi.fn();
+const withDbConnectionMock = vi.fn();
 const getSyncConfigMock = vi.fn();
 const logInfoMock = vi.fn();
 const logErrorMock = vi.fn();
 
 vi.mock("@/lib/db", () => ({
-  getSql: getSqlMock,
+  withDbConnection: withDbConnectionMock,
 }));
 
 vi.mock("@/lib/env", () => ({
@@ -88,7 +88,10 @@ describe("runSyncJob", () => {
     vi.resetModules();
     vi.clearAllMocks();
 
-    getSqlMock.mockReturnValue(sqlClient);
+    withDbConnectionMock.mockImplementation(
+      async (callback: (client: typeof sqlClient) => Promise<unknown>) =>
+        callback(sqlClient),
+    );
     getSyncConfigMock.mockReturnValue(config);
     withSyncLockMock.mockImplementation(
       async (_sql: unknown, _syncKey: string, callback: (client: typeof sqlClient) => Promise<unknown>) =>

@@ -68,9 +68,13 @@ export type SyncConfig = {
   syncOverlapSeconds: number;
 };
 
+export function getDatabaseUrl(): string {
+  return requireEnv("DATABASE_URL");
+}
+
 export function getSyncConfig(): SyncConfig {
   return {
-    databaseUrl: requireEnv("DATABASE_URL"),
+    databaseUrl: getDatabaseUrl(),
     cronSecret: requireEnv("CRON_SECRET"),
     syncKey: process.env.SOURCE_SYNC_KEY ?? "arcgis-feature-layer",
     sourceFeatureLayerUrl: requireEnv("SOURCE_FEATURE_LAYER_URL"),

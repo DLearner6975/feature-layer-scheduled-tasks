@@ -1,11 +1,17 @@
-import postgres from "postgres";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 
-import type { NormalizedFeatureRecord, SyncCheckpoint, SyncMode, SyncRunContext } from "./types";
+import { type SyncDbSession } from "@/lib/db";
+import { syncMetadata, syncRecords, syncRuns } from "@/lib/db/schema";
+
+import type {
+  NormalizedFeatureRecord,
+  SyncCheckpoint,
+  SyncMode,
+  SyncRunContext,
+} from "./types";
 import { SyncAlreadyRunningError } from "./errors";
 
 const LOCK_NAMESPACE = 18_641;
-
-type SqlClient = ReturnType<typeof postgres>;
 
 function hashSyncKey(syncKey: string): number {
   let hash = 0x811c9dc5;
@@ -31,82 +37,142 @@ function toDateOrNull(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-async function ensureSyncMetadata(sql: SqlClient, syncKey: string) {
-  await sql`
-    insert into sync_metadata (sync_key)
-    values (${syncKey})
-    on conflict (sync_key) do nothing
-  `;
+function buildUpsertFeatureBatchQuery(records: NormalizedFeatureRecord[]) {
+  const values: unknown[] = [];
+  const placeholders = records
+    .map((record, index) => {
+      const start = index * 10;
+
+      values.push(
+        record.syncKey,
+        record.sourceId,
+        record.sourceUpdatedAt,
+        record.attributes,
+        record.geometry,
+        record.recordHash,
+        record.isDeleted,
+        record.deletedAt,
+        record.lastSeenAt,
+        record.lastSeenRunId,
+      );
+
+      return `($${start + 1}, $${start + 2}, $${start + 3}, $${start + 4}, $${start + 5}, $${start + 6}, $${start + 7}, $${start + 8}, $${start + 9}, $${start + 10})`;
+    })
+    .join(", ");
+
+  return {
+    text: `
+      insert into sync_records (
+        sync_key,
+        source_id,
+        source_updated_at,
+        attributes,
+        geometry,
+        record_hash,
+        is_deleted,
+        deleted_at,
+        last_seen_at,
+        last_seen_run_id
+      )
+      values ${placeholders}
+      on conflict (sync_key, source_id) do update
+      set
+        source_updated_at = excluded.source_updated_at,
+        attributes = excluded.attributes,
+        geometry = excluded.geometry,
+        record_hash = excluded.record_hash,
+        is_deleted = excluded.is_deleted,
+        deleted_at = excluded.deleted_at,
+        last_seen_at = excluded.last_seen_at,
+        last_seen_run_id = excluded.last_seen_run_id,
+        updated_at = now()
+      where
+        sync_records.source_updated_at <= excluded.source_updated_at
+        or sync_records.record_hash is distinct from excluded.record_hash
+        or sync_records.is_deleted is distinct from excluded.is_deleted
+      returning source_id
+    `,
+    values,
+  };
+}
+
+async function ensureSyncMetadata(db: SyncDbSession, syncKey: string) {
+  await db
+    .insert(syncMetadata)
+    .values({
+      syncKey,
+    })
+    .onConflictDoNothing();
 }
 
 export async function withSyncLock<T>(
-  sql: SqlClient,
+  db: SyncDbSession,
   syncKey: string,
-  callback: (lockedSql: SqlClient) => Promise<T>,
+  callback: (lockedDb: SyncDbSession) => Promise<T>,
 ): Promise<T> {
-  const reserved = await sql.reserve();
   const lockKey = hashSyncKey(syncKey);
 
   try {
-    const [lockRow] = await reserved`
-      select pg_try_advisory_lock(${LOCK_NAMESPACE}, ${lockKey}) as acquired
-    `;
+    const lockResult = await db.$client.query<{ acquired: boolean }>(
+      "select pg_try_advisory_lock($1, $2) as acquired",
+      [LOCK_NAMESPACE, lockKey],
+    );
+    const lockRow = lockResult.rows[0];
 
     if (!lockRow?.acquired) {
       throw new SyncAlreadyRunningError(syncKey);
     }
 
-    return await callback(reserved);
+    return await callback(db);
   } finally {
     try {
-      await reserved`
-        select pg_advisory_unlock(${LOCK_NAMESPACE}, ${lockKey})
-      `;
-    } finally {
-      await reserved.release();
+      await db.$client.query("select pg_advisory_unlock($1, $2)", [
+        LOCK_NAMESPACE,
+        lockKey,
+      ]);
+    } catch {
+      // Best effort unlock: the connection is released immediately after this.
     }
   }
 }
 
 export async function startSyncRun(
-  sql: SqlClient,
+  db: SyncDbSession,
   syncKey: string,
   mode: SyncMode,
   triggeredBy: string,
 ): Promise<SyncRunContext> {
-  await ensureSyncMetadata(sql, syncKey);
+  await ensureSyncMetadata(db, syncKey);
 
-  const [metadata] = await sql`
-    select last_synced_at, last_reconciled_at
-    from sync_metadata
-    where sync_key = ${syncKey}
-  `;
+  const [metadata] = await db
+    .select({
+      lastSyncedAt: syncMetadata.lastSyncedAt,
+      lastReconciledAt: syncMetadata.lastReconciledAt,
+    })
+    .from(syncMetadata)
+    .where(eq(syncMetadata.syncKey, syncKey))
+    .limit(1);
 
   const checkpoint: SyncCheckpoint = {
-    lastSyncedAt: toDateOrNull(metadata?.last_synced_at),
-    lastReconciledAt: toDateOrNull(metadata?.last_reconciled_at),
+    lastSyncedAt: toDateOrNull(metadata?.lastSyncedAt),
+    lastReconciledAt: toDateOrNull(metadata?.lastReconciledAt),
   };
 
-  const [run] = await sql`
-    insert into sync_runs (
-      sync_key,
+  const [run] = await db
+    .insert(syncRuns)
+    .values({
+      syncKey,
       mode,
-      status,
-      triggered_by,
-      checkpoint_before
-    )
-    values (
-      ${syncKey},
-      ${mode},
-      'running',
-      ${triggeredBy},
-      ${checkpoint.lastSyncedAt}
-    )
-    returning id
-  `;
+      status: "running",
+      triggeredBy,
+      checkpointBefore: checkpoint.lastSyncedAt,
+    })
+    .returning({
+      id: syncRuns.id,
+    });
 
   return {
-    runId: String(run.id),
+    runId: run.id,
     syncKey,
     mode,
     checkpoint,
@@ -114,82 +180,51 @@ export async function startSyncRun(
 }
 
 export async function upsertFeatureBatch(
-  sql: SqlClient,
+  db: SyncDbSession,
   records: NormalizedFeatureRecord[],
 ): Promise<number> {
   if (records.length === 0) {
     return 0;
   }
 
-  const rows = records.map((record) => ({
-    sync_key: record.syncKey,
-    source_id: record.sourceId,
-    source_updated_at: record.sourceUpdatedAt,
-    attributes: record.attributes,
-    geometry: record.geometry,
-    record_hash: record.recordHash,
-    is_deleted: record.isDeleted,
-    deleted_at: record.deletedAt,
-    last_seen_at: record.lastSeenAt,
-    last_seen_run_id: record.lastSeenRunId,
-  }));
+  const query = buildUpsertFeatureBatchQuery(records);
+  const result = await db.$client.query<{ source_id: string }>(
+    query.text,
+    query.values,
+  );
 
-  const result = await sql`
-    insert into sync_records ${sql(rows, [
-      "sync_key",
-      "source_id",
-      "source_updated_at",
-      "attributes",
-      "geometry",
-      "record_hash",
-      "is_deleted",
-      "deleted_at",
-      "last_seen_at",
-      "last_seen_run_id",
-    ])}
-    on conflict (sync_key, source_id) do update
-    set
-      source_updated_at = excluded.source_updated_at,
-      attributes = excluded.attributes,
-      geometry = excluded.geometry,
-      record_hash = excluded.record_hash,
-      is_deleted = excluded.is_deleted,
-      deleted_at = excluded.deleted_at,
-      last_seen_at = excluded.last_seen_at,
-      last_seen_run_id = excluded.last_seen_run_id,
-      updated_at = now()
-    where
-      sync_records.source_updated_at <= excluded.source_updated_at
-      or sync_records.record_hash is distinct from excluded.record_hash
-      or sync_records.is_deleted is distinct from excluded.is_deleted
-  `;
-
-  return result.count;
+  return result.rowCount ?? result.rows.length;
 }
 
 export async function softDeleteMissingRecords(
-  sql: SqlClient,
+  db: SyncDbSession,
   syncKey: string,
   runId: string,
   deletedAt: Date,
 ): Promise<number> {
-  const result = await sql`
-    update sync_records
-    set
-      is_deleted = true,
-      deleted_at = coalesce(deleted_at, ${deletedAt}),
-      updated_at = now()
-    where
-      sync_key = ${syncKey}
-      and is_deleted = false
-      and (last_seen_run_id is null or last_seen_run_id <> ${runId})
-  `;
+  const result = await db
+    .update(syncRecords)
+    .set({
+      isDeleted: true,
+      deletedAt: sql`coalesce(${syncRecords.deletedAt}, ${deletedAt})`,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(syncRecords.syncKey, syncKey),
+        eq(syncRecords.isDeleted, false),
+        or(isNull(syncRecords.lastSeenRunId), ne(syncRecords.lastSeenRunId, runId)),
+      ),
+    )
+    .returning({
+      sourceId: syncRecords.sourceId,
+    });
 
-  return result.count;
+  return result.length;
 }
 
 export async function finishSyncRunSuccess(
-  sql: SqlClient,
+  db: SyncDbSession,
   context: SyncRunContext,
   summary: {
     durationMs: number;
@@ -200,56 +235,54 @@ export async function finishSyncRunSuccess(
     checkpointAfter: Date | null;
   },
 ) {
-  await sql.begin(async (transaction) => {
-    const tx = transaction as unknown as SqlClient;
-
+  await db.transaction(async (tx) => {
     if (context.mode === "incremental") {
-      await tx`
-        update sync_metadata
-        set
-          last_synced_at = ${summary.checkpointAfter},
-          last_run_id = ${context.runId},
-          updated_at = now()
-        where sync_key = ${context.syncKey}
-      `;
+      await tx
+        .update(syncMetadata)
+        .set({
+          lastSyncedAt: summary.checkpointAfter,
+          lastRunId: context.runId,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(syncMetadata.syncKey, context.syncKey));
     } else {
-      await tx`
-        update sync_metadata
-        set
-          last_reconciled_at = now(),
-          last_run_id = ${context.runId},
-          updated_at = now()
-        where sync_key = ${context.syncKey}
-      `;
+      await tx
+        .update(syncMetadata)
+        .set({
+          lastReconciledAt: sql`now()`,
+          lastRunId: context.runId,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(syncMetadata.syncKey, context.syncKey));
     }
 
-    await tx`
-      update sync_runs
-      set
-        status = 'success',
-        finished_at = now(),
-        duration_ms = ${summary.durationMs},
-        checkpoint_after = ${summary.checkpointAfter},
-        pages_fetched = ${summary.pagesFetched},
-        records_fetched = ${summary.recordsFetched},
-        records_upserted = ${summary.recordsUpserted},
-        records_soft_deleted = ${summary.recordsSoftDeleted}
-      where id = ${context.runId}
-    `;
+    await tx
+      .update(syncRuns)
+      .set({
+        status: "success",
+        finishedAt: sql`now()`,
+        durationMs: summary.durationMs,
+        checkpointAfter: summary.checkpointAfter,
+        pagesFetched: summary.pagesFetched,
+        recordsFetched: summary.recordsFetched,
+        recordsUpserted: summary.recordsUpserted,
+        recordsSoftDeleted: summary.recordsSoftDeleted,
+      })
+      .where(eq(syncRuns.id, context.runId));
   });
 }
 
 export async function finishSyncRunFailure(
-  sql: SqlClient,
+  db: SyncDbSession,
   runId: string,
   errorMessage: string,
 ) {
-  await sql`
-    update sync_runs
-    set
-      status = 'failed',
-      finished_at = now(),
-      error_text = ${errorMessage}
-    where id = ${runId}
-  `;
+  await db
+    .update(syncRuns)
+    .set({
+      status: "failed",
+      finishedAt: sql`now()`,
+      errorText: errorMessage,
+    })
+    .where(eq(syncRuns.id, runId));
 }
