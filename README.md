@@ -1,36 +1,98 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PostgreSQL Sync Worker
 
-## Getting Started
+This project includes a production-oriented synchronization pipeline for importing data from an external ArcGIS-style Feature Layer into PostgreSQL with incremental updates, batch upserts, run logging, and hybrid delete handling.
 
-First, run the development server:
+## What It Does
+
+- Uses `last_edited_date` to fetch only changed records after the last checkpoint
+- Stores the checkpoint in `sync_metadata.last_synced_at`
+- Performs batch upserts into `sync_records`
+- Keeps reruns idempotent with `ON CONFLICT` upserts keyed by `(sync_key, source_id)`
+- Applies hybrid delete handling:
+  - honors upstream delete markers when available
+  - runs periodic reconciliation that soft-deletes rows not seen in a full-source pass
+- Logs every run in `sync_runs`
+- Exposes protected App Router endpoints for manual or scheduled execution
+
+## Database Setup
+
+Apply the migration before calling the sync routes:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+psql "$DATABASE_URL" -f db/migrations/001_sync_tables.sql
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Environment
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Copy the sample environment file and fill in the real values:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cp .env.example .env.local
+```
 
-## Learn More
+Required variables:
 
-To learn more about Next.js, take a look at the following resources:
+- `DATABASE_URL`
+- `CRON_SECRET`
+- `SOURCE_FEATURE_LAYER_URL`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Useful optional variables:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `SOURCE_SYNC_KEY`
+- `SOURCE_API_TOKEN`
+- `SOURCE_ID_FIELD`
+- `SOURCE_EDITED_AT_FIELD`
+- `SOURCE_DELETED_FIELD`
+- `SOURCE_DELETED_VALUES`
+- `SOURCE_BASE_WHERE`
+- `SOURCE_OUT_FIELDS`
+- `SOURCE_RETURN_GEOMETRY`
+- `SOURCE_PAGE_SIZE`
+- `SOURCE_REQUEST_TIMEOUT_MS`
+- `SYNC_OVERLAP_SECONDS`
 
-## Deploy on Vercel
+## Routes
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Manual trigger:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+curl -X POST http://localhost:3000/api/sync \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"mode":"incremental"}'
+```
+
+Manual reconciliation:
+
+```bash
+curl -X POST http://localhost:3000/api/sync \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"mode":"reconcile"}'
+```
+
+Direct scheduled routes:
+
+- `GET /api/sync/incremental`
+- `GET /api/sync/reconcile`
+
+Both route styles require `Authorization: Bearer <CRON_SECRET>`.
+
+## Scheduler
+
+`vercel.json` schedules:
+
+- `*/15 * * * *` for incremental sync runs
+- `0 2 * * *` for daily reconciliation
+
+On Vercel, define `CRON_SECRET` in the project environment. Vercel Cron automatically forwards it in the `Authorization` header as a bearer token.
+
+## Local Development
+
+Start the app:
+
+```bash
+pnpm dev
+```
+
+Trigger the routes manually while developing locally because Vercel Cron is not simulated by `next dev`.
