@@ -16,11 +16,41 @@ export type ArcGisFeatureQueryResponse = {
   };
 };
 
+/** ArcGIS trail / trailhead-style fields stored as regular columns (no JSONB). */
+export type SyncRecordFlatFields = {
+  objectid: string | null;
+  trlName: string | null;
+  parkName: string | null;
+  trlId: number | null;
+  segId: string | null;
+  featureCode: string | null;
+  featCmnt: string | null;
+  elevFt: string | null;
+  cityJur: string | null;
+  zipCode: string | null;
+  supDist: string | null;
+  xStreet: string | null;
+  parking: string | null;
+  photo: string | null;
+  lat: number | null;
+  lon: number | null;
+  fid: string | null;
+  pointX: number | null;
+  pointY: number | null;
+  objectId2: number | null;
+  globalId: string | null;
+  creationDate: Date | null;
+  creator: string | null;
+  editDate: Date | null;
+  editor: string | null;
+  status: string | null;
+};
+
 export type NormalizedFeatureRecord = {
   syncKey: string;
   sourceId: string;
   sourceUpdatedAt: Date;
-  attributes: Record<string, unknown>;
+  flat: SyncRecordFlatFields;
   geometry: Record<string, unknown> | null;
   recordHash: string;
   isDeleted: boolean;

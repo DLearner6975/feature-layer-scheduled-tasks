@@ -37,17 +37,45 @@ function toDateOrNull(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+const UPSERT_VALUE_COLUMNS = 35;
+
 function buildUpsertFeatureBatchQuery(records: NormalizedFeatureRecord[]) {
   const values: unknown[] = [];
   const placeholders = records
     .map((record, index) => {
-      const start = index * 10;
+      const start = index * UPSERT_VALUE_COLUMNS;
+      const f = record.flat;
 
       values.push(
         record.syncKey,
         record.sourceId,
         record.sourceUpdatedAt,
-        record.attributes,
+        f.objectid,
+        f.trlName,
+        f.parkName,
+        f.trlId,
+        f.segId,
+        f.featureCode,
+        f.featCmnt,
+        f.elevFt,
+        f.cityJur,
+        f.zipCode,
+        f.supDist,
+        f.xStreet,
+        f.parking,
+        f.photo,
+        f.lat,
+        f.lon,
+        f.fid,
+        f.pointX,
+        f.pointY,
+        f.objectId2,
+        f.globalId,
+        f.creationDate,
+        f.creator,
+        f.editDate,
+        f.editor,
+        f.status,
         record.geometry,
         record.recordHash,
         record.isDeleted,
@@ -56,7 +84,12 @@ function buildUpsertFeatureBatchQuery(records: NormalizedFeatureRecord[]) {
         record.lastSeenRunId,
       );
 
-      return `($${start + 1}, $${start + 2}, $${start + 3}, $${start + 4}, $${start + 5}, $${start + 6}, $${start + 7}, $${start + 8}, $${start + 9}, $${start + 10})`;
+      const indices = Array.from(
+        { length: UPSERT_VALUE_COLUMNS },
+        (_, columnIndex) => `$${start + columnIndex + 1}`,
+      );
+
+      return `(${indices.join(", ")})`;
     })
     .join(", ");
 
@@ -66,7 +99,32 @@ function buildUpsertFeatureBatchQuery(records: NormalizedFeatureRecord[]) {
         sync_key,
         source_id,
         source_updated_at,
-        attributes,
+        objectid,
+        trl_name,
+        park_name,
+        trl_id,
+        seg_id,
+        feature_code,
+        feat_cmnt,
+        elev_ft,
+        city_jur,
+        zip_code,
+        sup_dist,
+        x_street,
+        parking,
+        photo,
+        lat,
+        lon,
+        fid,
+        point_x,
+        point_y,
+        object_id_2,
+        global_id,
+        creation_date,
+        creator,
+        edit_date,
+        editor,
+        status,
         geometry,
         record_hash,
         is_deleted,
@@ -78,7 +136,32 @@ function buildUpsertFeatureBatchQuery(records: NormalizedFeatureRecord[]) {
       on conflict (sync_key, source_id) do update
       set
         source_updated_at = excluded.source_updated_at,
-        attributes = excluded.attributes,
+        objectid = excluded.objectid,
+        trl_name = excluded.trl_name,
+        park_name = excluded.park_name,
+        trl_id = excluded.trl_id,
+        seg_id = excluded.seg_id,
+        feature_code = excluded.feature_code,
+        feat_cmnt = excluded.feat_cmnt,
+        elev_ft = excluded.elev_ft,
+        city_jur = excluded.city_jur,
+        zip_code = excluded.zip_code,
+        sup_dist = excluded.sup_dist,
+        x_street = excluded.x_street,
+        parking = excluded.parking,
+        photo = excluded.photo,
+        lat = excluded.lat,
+        lon = excluded.lon,
+        fid = excluded.fid,
+        point_x = excluded.point_x,
+        point_y = excluded.point_y,
+        object_id_2 = excluded.object_id_2,
+        global_id = excluded.global_id,
+        creation_date = excluded.creation_date,
+        creator = excluded.creator,
+        edit_date = excluded.edit_date,
+        editor = excluded.editor,
+        status = excluded.status,
         geometry = excluded.geometry,
         record_hash = excluded.record_hash,
         is_deleted = excluded.is_deleted,

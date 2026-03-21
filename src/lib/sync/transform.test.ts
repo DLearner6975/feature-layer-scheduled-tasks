@@ -34,13 +34,12 @@ describe("normalizeFeatureRecord", () => {
     const first = normalizeFeatureRecord(
       {
         attributes: {
-          OBJECTID: 1,
+          OBJECTID: "1",
+          TRL_NAME: "Backbone Trail",
+          TRL_ID: 30012,
+          LAT: 34.07613002,
+          LON: -118.81594009,
           last_edited_date: "2025-01-01T00:00:00.000Z",
-          name: "A",
-          meta: {
-            second: 2,
-            first: 1,
-          },
         },
         geometry: {
           y: 2,
@@ -54,13 +53,12 @@ describe("normalizeFeatureRecord", () => {
     const second = normalizeFeatureRecord(
       {
         attributes: {
-          meta: {
-            first: 1,
-            second: 2,
-          },
-          name: "A",
+          LON: -118.81594009,
           last_edited_date: "2025-01-01T00:00:00.000Z",
-          OBJECTID: 1,
+          TRL_ID: 30012,
+          OBJECTID: "1",
+          LAT: 34.07613002,
+          TRL_NAME: "Backbone Trail",
         },
         geometry: {
           x: 1,
