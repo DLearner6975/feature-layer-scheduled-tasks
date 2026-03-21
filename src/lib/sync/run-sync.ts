@@ -111,7 +111,9 @@ export async function runSyncJob(
 
         const durationMs = Date.now() - startedAt;
         const finalCheckpoint =
-          mode === "incremental" ? checkpointAfter : context.checkpoint.lastSyncedAt;
+          mode === "incremental" || mode === "full"
+            ? checkpointAfter
+            : context.checkpoint.lastSyncedAt;
 
         await finishSyncRunSuccess(lockedDb, context, {
           durationMs,

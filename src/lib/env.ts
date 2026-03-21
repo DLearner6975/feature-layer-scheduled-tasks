@@ -37,6 +37,27 @@ function readBoolean(name: string, fallback: boolean): boolean {
   return value.toLowerCase() === "true";
 }
 
+export type SourceEditedAtQueryFormat = "timestamp" | "epoch_ms";
+
+function readSourceEditedAtQueryFormat(
+  name: string,
+  fallback: SourceEditedAtQueryFormat,
+): SourceEditedAtQueryFormat {
+  const value = process.env[name];
+
+  if (!value) {
+    return fallback;
+  }
+
+  if (value === "timestamp" || value === "epoch_ms") {
+    return value;
+  }
+
+  throw new Error(
+    `Environment variable ${name} must be either timestamp or epoch_ms.`,
+  );
+}
+
 function readCsv(name: string): string[] {
   const value = process.env[name];
 
@@ -71,6 +92,7 @@ export type SyncConfig = {
   sourceReturnGeometry: boolean;
   sourceRequestTimeoutMs: number;
   syncOverlapSeconds: number;
+  sourceEditedAtQueryFormat: SourceEditedAtQueryFormat;
 };
 
 export function getDatabaseUrl(): string {
@@ -111,6 +133,10 @@ export function getSyncConfig(): SyncConfig {
     syncOverlapSeconds: readNumber(
       "SYNC_OVERLAP_SECONDS",
       DEFAULT_OVERLAP_SECONDS,
+    ),
+    sourceEditedAtQueryFormat: readSourceEditedAtQueryFormat(
+      "SOURCE_EDITED_AT_QUERY_FORMAT",
+      "timestamp",
     ),
   };
 }

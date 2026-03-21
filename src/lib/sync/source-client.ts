@@ -86,7 +86,7 @@ function formatArcGisTimestamp(date: Date): string {
   return iso.slice(0, 19);
 }
 
-function buildWhereClause(
+export function buildWhereClause(
   config: SyncConfig,
   mode: SyncMode,
   checkpoint: Date | null,
@@ -94,14 +94,38 @@ function buildWhereClause(
   const clauses = [`(${config.sourceBaseWhere})`];
 
   if (mode === "incremental" && checkpoint) {
-    clauses.push(
-      `${config.sourceEditedAtField} >= TIMESTAMP '${formatArcGisTimestamp(
-        checkpoint,
-      )}'`,
-    );
+    if (config.sourceEditedAtQueryFormat === "epoch_ms") {
+      clauses.push(
+        `${config.sourceEditedAtField} >= ${checkpoint.getTime()}`,
+      );
+    } else {
+      clauses.push(
+        `${config.sourceEditedAtField} >= TIMESTAMP '${formatArcGisTimestamp(
+          checkpoint,
+        )}'`,
+      );
+    }
   }
 
   return clauses.join(" AND ");
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function isRetryableHttpStatus(status: number): boolean {
+  return status === 429 || status === 502 || status === 503;
+}
+
+function isInvalidArcGisTokenError(
+  body: ArcGisFeatureQueryResponse,
+): boolean {
+  const code = body.error?.code;
+  const message = body.error?.message?.toLowerCase() ?? "";
+  return code === 498 || message.includes("invalid token");
 }
 
 function createAbortSignal(timeoutMs: number): AbortSignal {
@@ -281,49 +305,91 @@ async function fetchFeaturePage(
   checkpoint: Date | null,
   resultOffset: number,
 ): Promise<ArcGisFeatureQueryResponse> {
-  const auth = await resolveRequestAuth(config);
-  const queryUrl = await resolveQueryEndpoint(
-    config.sourceFeatureLayerUrl,
-    auth,
-    config.sourceRequestTimeoutMs,
-  );
-  const params = new URLSearchParams({
-    f: "json",
-    where: buildWhereClause(config, mode, checkpoint),
-    outFields: config.sourceOutFields,
-    orderByFields:
-      mode === "incremental"
-        ? `${config.sourceEditedAtField} ASC, ${config.sourceIdField} ASC`
-        : `${config.sourceIdField} ASC`,
-    resultOffset: String(resultOffset),
-    resultRecordCount: String(config.sourcePageSize),
-    returnGeometry: String(config.sourceReturnGeometry),
-    ...(auth.queryParams ?? {}),
-  });
+  const maxAttempts = 4;
+  const useCredentialToken = isArcGisCredentialAuthConfigured(config);
+  let didInvalidateTokenRetry = false;
 
-  const response = await fetch(
-    `${queryUrl}?${params}`,
-    {
-      headers: auth.headers,
-      signal: createAbortSignal(config.sourceRequestTimeoutMs),
-      cache: "no-store",
-    },
-  );
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const auth = await resolveRequestAuth(config);
+      const queryUrl = await resolveQueryEndpoint(
+        config.sourceFeatureLayerUrl,
+        auth,
+        config.sourceRequestTimeoutMs,
+      );
+      const params = new URLSearchParams({
+        f: "json",
+        where: buildWhereClause(config, mode, checkpoint),
+        outFields: config.sourceOutFields,
+        orderByFields:
+          mode === "incremental"
+            ? `${config.sourceEditedAtField} ASC, ${config.sourceIdField} ASC`
+            : `${config.sourceIdField} ASC`,
+        resultOffset: String(resultOffset),
+        resultRecordCount: String(config.sourcePageSize),
+        returnGeometry: String(config.sourceReturnGeometry),
+        ...(auth.queryParams ?? {}),
+      });
 
-  if (!response.ok) {
-    throw new Error(
-      `Source API request failed with ${response.status} ${response.statusText}.`,
-    );
+      const response = await fetch(`${queryUrl}?${params}`, {
+        headers: auth.headers,
+        signal: createAbortSignal(config.sourceRequestTimeoutMs),
+        cache: "no-store",
+      });
+
+      let body: ArcGisFeatureQueryResponse;
+      try {
+        body = (await response.json()) as ArcGisFeatureQueryResponse;
+      } catch {
+        if (attempt < maxAttempts - 1) {
+          await sleep(250 * 2 ** attempt);
+          continue;
+        }
+        throw new Error("Source API returned invalid JSON.");
+      }
+
+      if (body.error) {
+        if (
+          useCredentialToken &&
+          isInvalidArcGisTokenError(body) &&
+          !didInvalidateTokenRetry
+        ) {
+          cachedArcGisToken = null;
+          didInvalidateTokenRetry = true;
+          continue;
+        }
+
+        const details = body.error.details?.join("; ");
+        throw new Error(body.error.message ?? details ?? "Source API error.");
+      }
+
+      if (!response.ok) {
+        if (isRetryableHttpStatus(response.status) && attempt < maxAttempts - 1) {
+          await sleep(250 * 2 ** attempt);
+          continue;
+        }
+
+        throw new Error(
+          `Source API request failed with ${response.status} ${response.statusText}.`,
+        );
+      }
+
+      return body;
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Source API")) {
+        throw error;
+      }
+
+      if (attempt < maxAttempts - 1) {
+        await sleep(250 * 2 ** attempt);
+        continue;
+      }
+
+      throw error;
+    }
   }
 
-  const body = (await response.json()) as ArcGisFeatureQueryResponse;
-
-  if (body.error) {
-    const details = body.error.details?.join("; ");
-    throw new Error(body.error.message ?? details ?? "Source API error.");
-  }
-
-  return body;
+  throw new Error("Source API request failed after retries.");
 }
 
 export async function* fetchFeatureBatches(

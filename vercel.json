@@ -6,8 +6,12 @@
       "schedule": "*/15 * * * *"
     },
     {
-      "path": "/api/sync/reconcile",
+      "path": "/api/sync/full",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/sync/reconcile",
+      "schedule": "0 3 * * 0"
     }
   ]
 }

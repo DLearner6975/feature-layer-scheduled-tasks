@@ -9,11 +9,10 @@ const config: SyncConfig = {
   cronSecret: 'secret',
   syncKey: 'arcgis-feature-layer',
   sourceFeatureLayerUrl:
-    'https://services3.arcgis.com/FN8HlIuTmJNd1qXg/arcgis/rest/services/Trailheads/FeatureServer',
-  sourceApiToken:
-    'auh4KDUUSr7MuoTpQSu2Wrg..nsxoLwk_FJvurIfAZy7JOmjG38xS_226T09sBt5LkclwlGiK1ftiypXcPmupjaMxG_BBdp1u26wuU8i86P1RPXtkw0T43fWNPFWfd9ooEv_yXXF7byvkI6RmqlR73w7j2MOHn9xwHVQI4PBmLTyTy1ikoHJWWIxSofMXY6LKQ1Zpk_6RgprisR5aeUyNhQmwA8Hdu4qaSrIDoQjhqOd2fnDS5N59tSY2IVjmT2k3mlQ.',
-  sourceArcGisUsername: 'dbyilla6975',
-  sourceArcGisPassword: 'Cyilla6975*',
+    'https://example.com/arcgis/rest/services/Trailheads/FeatureServer',
+  sourceApiToken: 'test-static-token',
+  sourceArcGisUsername: 'test-user',
+  sourceArcGisPassword: 'test-password',
   sourceArcGisTokenUrl: 'https://www.arcgis.com/sharing/rest/generateToken',
   sourceArcGisReferer: 'https://www.arcgis.com',
   sourceArcGisTokenExpirationMinutes: 60,
@@ -27,6 +26,7 @@ const config: SyncConfig = {
   sourceReturnGeometry: true,
   sourceRequestTimeoutMs: 30_000,
   syncOverlapSeconds: 1,
+  sourceEditedAtQueryFormat: 'timestamp',
 };
 
 const sqlClient = { tag: 'sql-client' };
@@ -224,5 +224,32 @@ describe('runSyncJob', () => {
     );
     expect(summary.recordsSoftDeleted).toBe(6);
     expect(summary.checkpointAfter).toBe('2025-01-01T00:00:00.000Z');
+  });
+
+  it('loads the full layer without soft-delete reconciliation and advances checkpoint', async () => {
+    fetchFeatureBatchesMock.mockReturnValue(
+      createBatchGenerator([
+        [feature(10, '2025-01-03T00:00:00.000Z')],
+      ]),
+    );
+
+    const { runSyncJob } = await import('./run-sync');
+    const summary = await runSyncJob('full', 'vercel-cron');
+
+    expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
+      config,
+      'full',
+      null,
+    );
+    expect(softDeleteMissingRecordsMock).not.toHaveBeenCalled();
+    expect(summary.recordsSoftDeleted).toBe(0);
+    expect(summary.checkpointAfter).toBe('2025-01-03T00:00:00.000Z');
+    expect(finishSyncRunSuccessMock).toHaveBeenCalledWith(
+      sqlClient,
+      expect.objectContaining({ mode: 'full' }),
+      expect.objectContaining({
+        checkpointAfter: new Date('2025-01-03T00:00:00.000Z'),
+      }),
+    );
   });
 });

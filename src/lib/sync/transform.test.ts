@@ -25,6 +25,7 @@ const baseConfig: SyncConfig = {
   sourceReturnGeometry: true,
   sourceRequestTimeoutMs: 30_000,
   syncOverlapSeconds: 1,
+  sourceEditedAtQueryFormat: "timestamp",
 };
 
 describe("normalizeFeatureRecord", () => {

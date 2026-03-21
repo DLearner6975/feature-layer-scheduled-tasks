@@ -52,7 +52,9 @@ export async function parseRequestedMode(
   const requestedMode = body?.mode ?? "incremental";
 
   if (!isSyncMode(requestedMode)) {
-    throw new Error("Mode must be either incremental or reconcile.");
+    throw new Error(
+      "Mode must be incremental, reconcile, or full.",
+    );
   }
 
   return requestedMode;
