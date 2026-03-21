@@ -1,28 +1,35 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { SyncConfig } from "@/lib/env";
+import type { SyncConfig } from '@/lib/env';
 
-import type { ArcGisFeature, SyncMode } from "./types";
+import type { ArcGisFeature, SyncMode } from './types';
 
 const config: SyncConfig = {
-  databaseUrl: "postgres://example",
-  cronSecret: "secret",
-  syncKey: "arcgis-feature-layer",
-  sourceFeatureLayerUrl: "https://example.com/feature-layer/0",
-  sourceApiToken: undefined,
-  sourceIdField: "OBJECTID",
-  sourceEditedAtField: "last_edited_date",
-  sourceDeletedField: "status",
-  sourceDeletedValues: ["deleted"],
-  sourceBaseWhere: "1=1",
-  sourceOutFields: "*",
+  databaseUrl: 'postgres://example',
+  cronSecret: 'secret',
+  syncKey: 'arcgis-feature-layer',
+  sourceFeatureLayerUrl:
+    'https://services3.arcgis.com/FN8HlIuTmJNd1qXg/arcgis/rest/services/Trailheads/FeatureServer',
+  sourceApiToken:
+    'auh4KDUUSr7MuoTpQSu2Wrg..nsxoLwk_FJvurIfAZy7JOmjG38xS_226T09sBt5LkclwlGiK1ftiypXcPmupjaMxG_BBdp1u26wuU8i86P1RPXtkw0T43fWNPFWfd9ooEv_yXXF7byvkI6RmqlR73w7j2MOHn9xwHVQI4PBmLTyTy1ikoHJWWIxSofMXY6LKQ1Zpk_6RgprisR5aeUyNhQmwA8Hdu4qaSrIDoQjhqOd2fnDS5N59tSY2IVjmT2k3mlQ.',
+  sourceArcGisUsername: 'dbyilla6975',
+  sourceArcGisPassword: 'Cyilla6975*',
+  sourceArcGisTokenUrl: 'https://www.arcgis.com/sharing/rest/generateToken',
+  sourceArcGisReferer: 'https://www.arcgis.com',
+  sourceArcGisTokenExpirationMinutes: 60,
+  sourceIdField: 'OBJECTID',
+  sourceEditedAtField: 'last_edited_date',
+  sourceDeletedField: 'status',
+  sourceDeletedValues: ['deleted'],
+  sourceBaseWhere: '1=1',
+  sourceOutFields: '*',
   sourcePageSize: 500,
   sourceReturnGeometry: true,
   sourceRequestTimeoutMs: 30_000,
   syncOverlapSeconds: 1,
 };
 
-const sqlClient = { tag: "sql-client" };
+const sqlClient = { tag: 'sql-client' };
 const startSyncRunMock = vi.fn();
 const withSyncLockMock = vi.fn();
 const upsertFeatureBatchMock = vi.fn();
@@ -35,20 +42,20 @@ const getSyncConfigMock = vi.fn();
 const logInfoMock = vi.fn();
 const logErrorMock = vi.fn();
 
-vi.mock("@/lib/db", () => ({
+vi.mock('@/lib/db', () => ({
   withDbConnection: withDbConnectionMock,
 }));
 
-vi.mock("@/lib/env", () => ({
+vi.mock('@/lib/env', () => ({
   getSyncConfig: getSyncConfigMock,
 }));
 
-vi.mock("@/lib/logger", () => ({
+vi.mock('@/lib/logger', () => ({
   logInfo: logInfoMock,
   logError: logErrorMock,
 }));
 
-vi.mock("./repository", () => ({
+vi.mock('./repository', () => ({
   startSyncRun: startSyncRunMock,
   withSyncLock: withSyncLockMock,
   upsertFeatureBatch: upsertFeatureBatchMock,
@@ -57,7 +64,7 @@ vi.mock("./repository", () => ({
   finishSyncRunFailure: finishSyncRunFailureMock,
 }));
 
-vi.mock("./source-client", () => ({
+vi.mock('./source-client', () => ({
   fetchFeatureBatches: fetchFeatureBatchesMock,
 }));
 
@@ -69,7 +76,11 @@ async function* createBatchGenerator(
   }
 }
 
-function feature(id: number, editedAtIso: string, status = "active"): ArcGisFeature {
+function feature(
+  id: number,
+  editedAtIso: string,
+  status = 'active',
+): ArcGisFeature {
   return {
     attributes: {
       OBJECTID: id,
@@ -83,7 +94,7 @@ function feature(id: number, editedAtIso: string, status = "active"): ArcGisFeat
   };
 }
 
-describe("runSyncJob", () => {
+describe('runSyncJob', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -94,13 +105,18 @@ describe("runSyncJob", () => {
     );
     getSyncConfigMock.mockReturnValue(config);
     withSyncLockMock.mockImplementation(
-      async (_sql: unknown, _syncKey: string, callback: (client: typeof sqlClient) => Promise<unknown>) =>
-        callback(sqlClient),
+      async (
+        _sql: unknown,
+        _syncKey: string,
+        callback: (client: typeof sqlClient) => Promise<unknown>,
+      ) => callback(sqlClient),
     );
     finishSyncRunSuccessMock.mockResolvedValue(undefined);
     finishSyncRunFailureMock.mockResolvedValue(undefined);
     softDeleteMissingRecordsMock.mockResolvedValue(0);
-    upsertFeatureBatchMock.mockImplementation(async (_sql, records) => records.length);
+    upsertFeatureBatchMock.mockImplementation(
+      async (_sql, records) => records.length,
+    );
     startSyncRunMock.mockImplementation(
       async (
         _sql: unknown,
@@ -113,95 +129,100 @@ describe("runSyncJob", () => {
         mode,
         triggeredBy,
         checkpoint: {
-          lastSyncedAt: new Date("2025-01-01T00:00:00.000Z"),
+          lastSyncedAt: new Date('2025-01-01T00:00:00.000Z'),
           lastReconciledAt: null,
         },
       }),
     );
   });
 
-  it("keeps incremental reruns idempotent and advances to the max source timestamp", async () => {
+  it('keeps incremental reruns idempotent and advances to the max source timestamp', async () => {
     fetchFeatureBatchesMock.mockReturnValue(
       createBatchGenerator([
         [
-          feature(1, "2025-01-01T00:00:01.000Z"),
-          feature(2, "2025-01-01T00:00:02.000Z"),
+          feature(1, '2025-01-01T00:00:01.000Z'),
+          feature(2, '2025-01-01T00:00:02.000Z'),
         ],
-        [feature(1, "2025-01-01T00:00:01.000Z")],
+        [feature(1, '2025-01-01T00:00:01.000Z')],
       ]),
     );
 
-    const { runSyncJob } = await import("./run-sync");
-    const summary = await runSyncJob("incremental", "manual");
+    const { runSyncJob } = await import('./run-sync');
+    const summary = await runSyncJob('incremental', 'manual');
 
     expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
       config,
-      "incremental",
-      new Date("2024-12-31T23:59:59.000Z"),
+      'incremental',
+      new Date('2024-12-31T23:59:59.000Z'),
     );
     expect(upsertFeatureBatchMock).toHaveBeenCalledTimes(2);
     expect(summary.recordsFetched).toBe(3);
     expect(summary.recordsUpserted).toBe(3);
-    expect(summary.checkpointAfter).toBe("2025-01-01T00:00:02.000Z");
+    expect(summary.checkpointAfter).toBe('2025-01-01T00:00:02.000Z');
     expect(finishSyncRunSuccessMock).toHaveBeenCalledWith(
       sqlClient,
-      expect.objectContaining({ runId: "incremental-run-1", mode: "incremental" }),
+      expect.objectContaining({
+        runId: 'incremental-run-1',
+        mode: 'incremental',
+      }),
       expect.objectContaining({
         recordsFetched: 3,
         recordsUpserted: 3,
-        checkpointAfter: new Date("2025-01-01T00:00:02.000Z"),
+        checkpointAfter: new Date('2025-01-01T00:00:02.000Z'),
       }),
     );
   });
 
-  it("records a failed run and preserves the checkpoint when batch persistence fails", async () => {
+  it('records a failed run and preserves the checkpoint when batch persistence fails', async () => {
     fetchFeatureBatchesMock.mockReturnValue(
-      createBatchGenerator([[feature(1, "2025-01-01T00:00:02.000Z")]]),
+      createBatchGenerator([[feature(1, '2025-01-01T00:00:02.000Z')]]),
     );
-    upsertFeatureBatchMock.mockRejectedValue(new Error("db unavailable"));
+    upsertFeatureBatchMock.mockRejectedValue(new Error('db unavailable'));
 
-    const { runSyncJob } = await import("./run-sync");
+    const { runSyncJob } = await import('./run-sync');
 
-    await expect(runSyncJob("incremental", "manual")).rejects.toThrow(
-      "db unavailable",
+    await expect(runSyncJob('incremental', 'manual')).rejects.toThrow(
+      'db unavailable',
     );
     expect(finishSyncRunFailureMock).toHaveBeenCalledWith(
       sqlClient,
-      "incremental-run-1",
-      "db unavailable",
+      'incremental-run-1',
+      'db unavailable',
     );
     expect(finishSyncRunSuccessMock).not.toHaveBeenCalled();
     expect(logErrorMock).toHaveBeenCalledWith(
-      "sync.failed",
+      'sync.failed',
       expect.objectContaining({
-        runId: "incremental-run-1",
-        mode: "incremental",
-        error: "db unavailable",
+        runId: 'incremental-run-1',
+        mode: 'incremental',
+        error: 'db unavailable',
       }),
     );
   });
 
-  it("soft deletes unseen rows during reconciliation runs", async () => {
+  it('soft deletes unseen rows during reconciliation runs', async () => {
     fetchFeatureBatchesMock.mockReturnValue(
-      createBatchGenerator([[feature(10, "2025-01-03T00:00:00.000Z", "deleted")]]),
+      createBatchGenerator([
+        [feature(10, '2025-01-03T00:00:00.000Z', 'deleted')],
+      ]),
     );
     softDeleteMissingRecordsMock.mockResolvedValue(5);
 
-    const { runSyncJob } = await import("./run-sync");
-    const summary = await runSyncJob("reconcile", "vercel-cron");
+    const { runSyncJob } = await import('./run-sync');
+    const summary = await runSyncJob('reconcile', 'vercel-cron');
 
     expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
       config,
-      "reconcile",
+      'reconcile',
       null,
     );
     expect(softDeleteMissingRecordsMock).toHaveBeenCalledWith(
       sqlClient,
       config.syncKey,
-      "reconcile-run-1",
+      'reconcile-run-1',
       expect.any(Date),
     );
     expect(summary.recordsSoftDeleted).toBe(6);
-    expect(summary.checkpointAfter).toBe("2025-01-01T00:00:00.000Z");
+    expect(summary.checkpointAfter).toBe('2025-01-01T00:00:00.000Z');
   });
 });

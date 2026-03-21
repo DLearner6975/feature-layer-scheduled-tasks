@@ -53,6 +53,11 @@ Useful optional variables:
 
 - `SOURCE_SYNC_KEY`
 - `SOURCE_API_TOKEN`
+- `SOURCE_ARCGIS_USERNAME`
+- `SOURCE_ARCGIS_PASSWORD`
+- `SOURCE_ARCGIS_TOKEN_URL`
+- `SOURCE_ARCGIS_REFERER`
+- `SOURCE_ARCGIS_TOKEN_EXPIRATION_MINUTES`
 - `SOURCE_ID_FIELD`
 - `SOURCE_EDITED_AT_FIELD`
 - `SOURCE_DELETED_FIELD`
@@ -63,6 +68,13 @@ Useful optional variables:
 - `SOURCE_PAGE_SIZE`
 - `SOURCE_REQUEST_TIMEOUT_MS`
 - `SYNC_OVERLAP_SECONDS`
+
+ArcGIS auth supports two modes:
+
+- Set `SOURCE_API_TOKEN` if you already have a valid ArcGIS token. The app appends it to layer queries as `token=...`.
+- Or set `SOURCE_ARCGIS_USERNAME` and `SOURCE_ARCGIS_PASSWORD` to let the app request an ArcGIS token from `SOURCE_ARCGIS_TOKEN_URL` and append it to layer queries automatically. If both modes are configured, username/password auth takes precedence over `SOURCE_API_TOKEN`.
+
+For hosted feature layers, point `SOURCE_FEATURE_LAYER_URL` at a specific layer when possible, for example `.../FeatureServer/0`. If you provide a `FeatureServer` root URL and it exposes exactly one layer, the app will automatically resolve that root to the single layer's query endpoint.
 
 ## Routes
 

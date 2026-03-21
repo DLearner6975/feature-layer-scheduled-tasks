@@ -56,6 +56,11 @@ export type SyncConfig = {
   syncKey: string;
   sourceFeatureLayerUrl: string;
   sourceApiToken?: string;
+  sourceArcGisUsername?: string;
+  sourceArcGisPassword?: string;
+  sourceArcGisTokenUrl: string;
+  sourceArcGisReferer: string;
+  sourceArcGisTokenExpirationMinutes: number;
   sourceIdField: string;
   sourceEditedAtField: string;
   sourceDeletedField?: string;
@@ -79,6 +84,17 @@ export function getSyncConfig(): SyncConfig {
     syncKey: process.env.SOURCE_SYNC_KEY ?? "arcgis-feature-layer",
     sourceFeatureLayerUrl: requireEnv("SOURCE_FEATURE_LAYER_URL"),
     sourceApiToken: process.env.SOURCE_API_TOKEN,
+    sourceArcGisUsername: process.env.SOURCE_ARCGIS_USERNAME,
+    sourceArcGisPassword: process.env.SOURCE_ARCGIS_PASSWORD,
+    sourceArcGisTokenUrl:
+      process.env.SOURCE_ARCGIS_TOKEN_URL ??
+      "https://www.arcgis.com/sharing/rest/generateToken",
+    sourceArcGisReferer:
+      process.env.SOURCE_ARCGIS_REFERER ?? "https://www.arcgis.com",
+    sourceArcGisTokenExpirationMinutes: readNumber(
+      "SOURCE_ARCGIS_TOKEN_EXPIRATION_MINUTES",
+      60,
+    ),
     sourceIdField: process.env.SOURCE_ID_FIELD ?? "OBJECTID",
     sourceEditedAtField:
       process.env.SOURCE_EDITED_AT_FIELD ?? "last_edited_date",
