@@ -15,14 +15,6 @@ function getErrorMessage(error: unknown): string {
   return "Unknown sync failure.";
 }
 
-function withOverlap(checkpoint: Date | null, overlapSeconds: number): Date | null {
-  if (!checkpoint) {
-    return null;
-  }
-
-  return new Date(checkpoint.getTime() - overlapSeconds * 1000);
-}
-
 export async function runSyncJob(
   mode: SyncMode,
   triggeredBy: string,
@@ -55,19 +47,7 @@ export async function runSyncJob(
       });
 
       try {
-        const checkpointForFetch =
-          mode === "incremental"
-            ? withOverlap(
-                context.checkpoint.lastSyncedAt,
-                config.syncOverlapSeconds,
-              )
-            : null;
-
-        for await (const features of fetchFeatureBatches(
-          config,
-          mode,
-          checkpointForFetch,
-        )) {
+        for await (const features of fetchFeatureBatches(config)) {
           stats.pagesFetched += 1;
           stats.recordsFetched += features.length;
 
@@ -111,9 +91,7 @@ export async function runSyncJob(
 
         const durationMs = Date.now() - startedAt;
         const finalCheckpoint =
-          mode === "incremental" || mode === "full"
-            ? checkpointAfter
-            : context.checkpoint.lastSyncedAt;
+          mode === "full" ? checkpointAfter : context.checkpoint.lastSyncedAt;
 
         await finishSyncRunSuccess(lockedDb, context, {
           durationMs,

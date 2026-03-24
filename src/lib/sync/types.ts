@@ -1,4 +1,4 @@
-export type SyncMode = "incremental" | "reconcile" | "full";
+export type SyncMode = "reconcile" | "full";
 export type SyncRunStatus = "running" | "success" | "failed";
 
 export type ArcGisFeature = {
@@ -85,9 +85,5 @@ export type SyncRunSummary = {
 };
 
 export function isSyncMode(value: string): value is SyncMode {
-  return (
-    value === "incremental" ||
-    value === "reconcile" ||
-    value === "full"
-  );
+  return value === "reconcile" || value === "full";
 }

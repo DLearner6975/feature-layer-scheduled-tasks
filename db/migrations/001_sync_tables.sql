@@ -11,7 +11,7 @@ create table if not exists sync_metadata (
 create table if not exists sync_runs (
   id uuid primary key default gen_random_uuid(),
   sync_key text not null references sync_metadata (sync_key),
-  mode text not null check (mode in ('incremental', 'reconcile', 'full')),
+  mode text not null check (mode in ('reconcile', 'full')),
   status text not null check (status in ('running', 'success', 'failed')),
   triggered_by text not null,
   started_at timestamptz not null default now(),

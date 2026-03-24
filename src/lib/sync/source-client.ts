@@ -1,6 +1,6 @@
 import type { SyncConfig } from "@/lib/env";
 
-import type { ArcGisFeature, ArcGisFeatureQueryResponse, SyncMode } from "./types";
+import type { ArcGisFeature, ArcGisFeatureQueryResponse } from "./types";
 
 type ArcGisTokenResponse = {
   token?: string;
@@ -81,33 +81,8 @@ function isArcGisCredentialAuthConfigured(config: SyncConfig): boolean {
   return Boolean(config.sourceArcGisUsername && config.sourceArcGisPassword);
 }
 
-function formatArcGisTimestamp(date: Date): string {
-  const iso = date.toISOString().replace("T", " ");
-  return iso.slice(0, 19);
-}
-
-export function buildWhereClause(
-  config: SyncConfig,
-  mode: SyncMode,
-  checkpoint: Date | null,
-): string {
-  const clauses = [`(${config.sourceBaseWhere})`];
-
-  if (mode === "incremental" && checkpoint) {
-    if (config.sourceEditedAtQueryFormat === "epoch_ms") {
-      clauses.push(
-        `${config.sourceEditedAtField} >= ${checkpoint.getTime()}`,
-      );
-    } else {
-      clauses.push(
-        `${config.sourceEditedAtField} >= TIMESTAMP '${formatArcGisTimestamp(
-          checkpoint,
-        )}'`,
-      );
-    }
-  }
-
-  return clauses.join(" AND ");
+export function buildWhereClause(config: SyncConfig): string {
+  return `(${config.sourceBaseWhere})`;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -301,8 +276,6 @@ async function resolveQueryEndpoint(
 
 async function fetchFeaturePage(
   config: SyncConfig,
-  mode: SyncMode,
-  checkpoint: Date | null,
   resultOffset: number,
 ): Promise<ArcGisFeatureQueryResponse> {
   const maxAttempts = 4;
@@ -319,12 +292,9 @@ async function fetchFeaturePage(
       );
       const params = new URLSearchParams({
         f: "json",
-        where: buildWhereClause(config, mode, checkpoint),
+        where: buildWhereClause(config),
         outFields: config.sourceOutFields,
-        orderByFields:
-          mode === "incremental"
-            ? `${config.sourceEditedAtField} ASC, ${config.sourceIdField} ASC`
-            : `${config.sourceIdField} ASC`,
+        orderByFields: `${config.sourceIdField} ASC`,
         resultOffset: String(resultOffset),
         resultRecordCount: String(config.sourcePageSize),
         returnGeometry: String(config.sourceReturnGeometry),
@@ -394,13 +364,11 @@ async function fetchFeaturePage(
 
 export async function* fetchFeatureBatches(
   config: SyncConfig,
-  mode: SyncMode,
-  checkpoint: Date | null,
 ): AsyncGenerator<ArcGisFeature[]> {
   let resultOffset = 0;
 
   for (;;) {
-    const page = await fetchFeaturePage(config, mode, checkpoint, resultOffset);
+    const page = await fetchFeaturePage(config, resultOffset);
     const features = page.features ?? [];
 
     if (features.length === 0) {

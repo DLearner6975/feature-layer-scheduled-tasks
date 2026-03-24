@@ -4,7 +4,6 @@
  *
  * Usage:
  *   pnpm sync:once              # default: full layer load
- *   pnpm sync:once incremental
  *   pnpm sync:once reconcile
  *   SYNC_MODE=full pnpm sync:once
  */

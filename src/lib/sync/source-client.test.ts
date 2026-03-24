@@ -21,53 +21,25 @@ const baseConfig: SyncConfig = {
   sourcePageSize: 2,
   sourceReturnGeometry: true,
   sourceRequestTimeoutMs: 30_000,
-  syncOverlapSeconds: 1,
-  sourceEditedAtQueryFormat: "timestamp",
 };
 
 const fetchMock = vi.fn();
 
 describe("buildWhereClause", () => {
-  it("uses TIMESTAMP literals for incremental sync when format is timestamp", async () => {
+  it("uses the configured base where clause", async () => {
     const { buildWhereClause } = await import("./source-client");
-    const checkpoint = new Date("2025-01-15T12:30:45.123Z");
-    const where = buildWhereClause(
-      {
-        ...baseConfig,
-        sourceEditedAtQueryFormat: "timestamp",
-        sourceEditedAtField: "EditDate",
-      },
-      "incremental",
-      checkpoint,
-    );
-    expect(where).toBe(
-      "(1=1) AND EditDate >= TIMESTAMP '2025-01-15 12:30:45'",
-    );
+    expect(buildWhereClause(baseConfig)).toBe("(1=1)");
   });
 
-  it("uses epoch milliseconds for incremental sync when format is epoch_ms", async () => {
+  it("wraps a custom where clause in parentheses", async () => {
     const { buildWhereClause } = await import("./source-client");
-    const checkpoint = new Date("2025-01-15T12:30:45.123Z");
-    const where = buildWhereClause(
-      {
+    expect(
+      buildWhereClause({
         ...baseConfig,
-        sourceEditedAtQueryFormat: "epoch_ms",
-        sourceEditedAtField: "EditDate",
-      },
-      "incremental",
-      checkpoint,
-    );
-    expect(where).toBe(
-      `(1=1) AND EditDate >= ${checkpoint.getTime()}`,
-    );
-  });
-
-  it("does not apply edited-at filter for full or reconcile even with a checkpoint", async () => {
-    const { buildWhereClause } = await import("./source-client");
-    const checkpoint = new Date("2025-01-15T12:30:45.123Z");
-    expect(buildWhereClause(baseConfig, "full", checkpoint)).toBe("(1=1)");
-    expect(buildWhereClause(baseConfig, "reconcile", checkpoint)).toBe(
-      "(1=1)",
+        sourceBaseWhere: "status = 'active'",
+      }),
+    ).toBe(
+      "(status = 'active')",
     );
   });
 });
@@ -100,8 +72,6 @@ describe("fetchFeatureBatches", () => {
         ...baseConfig,
         sourceApiToken: "static-token",
       },
-      "incremental",
-      null,
     );
 
     await iterator.next();
@@ -135,8 +105,6 @@ describe("fetchFeatureBatches", () => {
         sourceArcGisUsername: "user@example.com",
         sourceArcGisPassword: "password",
       },
-      "incremental",
-      null,
     );
 
     await iterator.next();
@@ -188,8 +156,6 @@ describe("fetchFeatureBatches", () => {
         sourceArcGisUsername: "user@example.com",
         sourceArcGisPassword: "password",
       },
-      "incremental",
-      null,
     );
 
     await iterator.next();
@@ -221,8 +187,6 @@ describe("fetchFeatureBatches", () => {
         ...baseConfig,
         sourceFeatureLayerUrl: "https://example.com/feature-layer/FeatureServer",
       },
-      "incremental",
-      null,
     );
 
     await iterator.next();
@@ -272,8 +236,6 @@ describe("fetchFeatureBatches", () => {
         sourceArcGisUsername: "user@example.com",
         sourceArcGisPassword: "password",
       },
-      "incremental",
-      null,
     )) {
       batches.push(batch);
     }
@@ -308,8 +270,6 @@ describe("fetchFeatureBatches", () => {
         ...baseConfig,
         sourceApiToken: "static-token",
       },
-      "incremental",
-      null,
     );
 
     const nextPromise = iterator.next();
@@ -359,8 +319,6 @@ describe("fetchFeatureBatches", () => {
         sourceArcGisUsername: "user@example.com",
         sourceArcGisPassword: "password",
       },
-      "incremental",
-      null,
     );
 
     const nextPromise = iterator.next();

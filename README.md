@@ -1,18 +1,17 @@
 # Neon + Drizzle Sync Worker
 
-This project includes a production-oriented synchronization pipeline for importing data from an external ArcGIS-style Feature Layer into Neon Postgres with Drizzle ORM/Kit, incremental updates, batch upserts, run logging, and hybrid delete handling.
+This project includes a production-oriented synchronization pipeline for importing data from an external ArcGIS-style Feature Layer into Neon Postgres with Drizzle ORM/Kit, full loads, batch upserts, run logging, and hybrid delete handling.
 
 ## What It Does
 
-- Uses `last_edited_date` to fetch only changed records after the last checkpoint
-- Stores the checkpoint in `sync_metadata.last_synced_at`
+- Stores the latest full-load checkpoint in `sync_metadata.last_synced_at`
 - Performs batch upserts into `sync_records`
 - Keeps reruns idempotent with `ON CONFLICT` upserts keyed by `(sync_key, source_id)`
 - Applies hybrid delete handling:
   - honors upstream delete markers when available
   - runs periodic reconciliation that soft-deletes rows not seen in a full-source pass
 - Logs every run in `sync_runs`
-- Exposes protected mode-based App Router endpoints for manual or scheduled execution
+- Exposes protected App Router endpoints for `full` and `reconcile` runs
 
 ## Database Setup
 
@@ -60,7 +59,6 @@ Useful optional variables:
 - `SOURCE_ARCGIS_TOKEN_EXPIRATION_MINUTES`
 - `SOURCE_ID_FIELD`
 - `SOURCE_EDITED_AT_FIELD`
-- `SOURCE_EDITED_AT_QUERY_FORMAT` (`timestamp` \| `epoch_ms`, default `timestamp`) — ArcGIS incremental filters: some layers need numeric epoch comparisons instead of `TIMESTAMP '...'` literals.
 - `SOURCE_DELETED_FIELD`
 - `SOURCE_DELETED_VALUES`
 - `SOURCE_BASE_WHERE`
@@ -79,9 +77,8 @@ For hosted feature layers, point `SOURCE_FEATURE_LAYER_URL` at a specific layer 
 
 ## Routes
 
-Mode-based routes (cron-friendly):
+Available HTTP routes:
 
-- `GET /api/sync/incremental`
 - `GET /api/sync/full`
 - `GET /api/sync/reconcile`
 
@@ -92,7 +89,7 @@ All route requests require `Authorization: Bearer <CRON_SECRET>`.
 Manual examples:
 
 ```bash
-curl -X POST http://localhost:3000/api/sync/incremental \
+curl -X POST http://localhost:3000/api/sync/full \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
@@ -101,18 +98,12 @@ curl -X POST http://localhost:3000/api/sync/reconcile \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
-```bash
-curl -X POST http://localhost:3000/api/sync/full \
-  -H "Authorization: Bearer $CRON_SECRET"
-```
-
 ## Scheduler
 
 `vercel.json` schedules (all times are **UTC**, not your local timezone):
 
-- `*/15 * * * *` → incremental sync
-- `0 2 * * *` → **full** layer load (`/api/sync/full`)
-- `0 3 * * 0` → weekly reconcile (`/api/sync/reconcile`, soft-delete pass)
+- `0 2 * * 1-6` → **full** layer load Monday-Saturday (`/api/sync/full`)
+- `0 1 * * 0` → weekly Sunday reconcile (`/api/sync/reconcile`, soft-delete pass)
 
 On Vercel, define `CRON_SECRET` in the project environment. Vercel Cron automatically forwards it in the `Authorization` header as a bearer token.
 
@@ -129,7 +120,7 @@ App Router sync routes use `maxDuration = 300` (5 minutes). If a run stops early
 | Symptom | Things to check |
 | --- | --- |
 | No or few rows in Neon | `SOURCE_ID_FIELD` / `SOURCE_EDITED_AT_FIELD` match the layer (`…/FeatureServer/0?f=json` → `objectIdField`, fields). |
-| Incremental returns nothing after first success | Expected if nothing changed since `sync_metadata.last_synced_at`. Try `full` or `reconcile`, or fix `SOURCE_EDITED_AT_QUERY_FORMAT` (`epoch_ms` vs `timestamp`). |
+| Full or reconcile returns no rows | Check `SOURCE_BASE_WHERE`, ArcGIS auth, and whether the source layer actually has matching data. |
 | Esri errors in logs | Auth/token, invalid `where` / `orderByFields`, or field types. |
 | Run ends early | Vercel `maxDuration`; reduce page size or move the cron to a longer-running worker (see above). |
 
@@ -153,7 +144,6 @@ With `DATABASE_URL`, `CRON_SECRET`, `SOURCE_FEATURE_LAYER_URL`, and ArcGIS auth 
 pnpm install
 pnpm db:push   # once, if tables are not created yet
 pnpm sync:once           # default: full layer → loads all features, updates last_synced_at
-pnpm sync:once incremental
 pnpm sync:once reconcile
 ```
 

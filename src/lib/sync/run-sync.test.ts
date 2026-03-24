@@ -24,8 +24,6 @@ const config: SyncConfig = {
   sourcePageSize: 500,
   sourceReturnGeometry: true,
   sourceRequestTimeoutMs: 30_000,
-  syncOverlapSeconds: 1,
-  sourceEditedAtQueryFormat: 'timestamp',
 };
 
 const sqlClient = { tag: 'sql-client' };
@@ -135,7 +133,7 @@ describe('runSyncJob', () => {
     );
   });
 
-  it('keeps incremental reruns idempotent and advances to the max source timestamp', async () => {
+  it('loads the full layer and advances to the max source timestamp', async () => {
     fetchFeatureBatchesMock.mockReturnValue(
       createBatchGenerator([
         [
@@ -147,12 +145,10 @@ describe('runSyncJob', () => {
     );
 
     const { runSyncJob } = await import('./run-sync');
-    const summary = await runSyncJob('incremental', 'manual');
+    const summary = await runSyncJob('full', 'manual');
 
     expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
       config,
-      'incremental',
-      new Date('2024-12-31T23:59:59.000Z'),
     );
     expect(upsertFeatureBatchMock).toHaveBeenCalledTimes(2);
     expect(summary.recordsFetched).toBe(3);
@@ -161,8 +157,8 @@ describe('runSyncJob', () => {
     expect(finishSyncRunSuccessMock).toHaveBeenCalledWith(
       sqlClient,
       expect.objectContaining({
-        runId: 'incremental-run-1',
-        mode: 'incremental',
+        runId: 'full-run-1',
+        mode: 'full',
       }),
       expect.objectContaining({
         recordsFetched: 3,
@@ -172,7 +168,7 @@ describe('runSyncJob', () => {
     );
   });
 
-  it('records a failed run and preserves the checkpoint when batch persistence fails', async () => {
+  it('records a failed full run and preserves the checkpoint when batch persistence fails', async () => {
     fetchFeatureBatchesMock.mockReturnValue(
       createBatchGenerator([[feature(1, '2025-01-01T00:00:02.000Z')]]),
     );
@@ -180,20 +176,20 @@ describe('runSyncJob', () => {
 
     const { runSyncJob } = await import('./run-sync');
 
-    await expect(runSyncJob('incremental', 'manual')).rejects.toThrow(
+    await expect(runSyncJob('full', 'manual')).rejects.toThrow(
       'db unavailable',
     );
     expect(finishSyncRunFailureMock).toHaveBeenCalledWith(
       sqlClient,
-      'incremental-run-1',
+      'full-run-1',
       'db unavailable',
     );
     expect(finishSyncRunSuccessMock).not.toHaveBeenCalled();
     expect(logErrorMock).toHaveBeenCalledWith(
       'sync.failed',
       expect.objectContaining({
-        runId: 'incremental-run-1',
-        mode: 'incremental',
+        runId: 'full-run-1',
+        mode: 'full',
         error: 'db unavailable',
       }),
     );
@@ -212,8 +208,6 @@ describe('runSyncJob', () => {
 
     expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
       config,
-      'reconcile',
-      null,
     );
     expect(softDeleteMissingRecordsMock).toHaveBeenCalledWith(
       sqlClient,
@@ -237,8 +231,6 @@ describe('runSyncJob', () => {
 
     expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
       config,
-      'full',
-      null,
     );
     expect(softDeleteMissingRecordsMock).not.toHaveBeenCalled();
     expect(summary.recordsSoftDeleted).toBe(0);

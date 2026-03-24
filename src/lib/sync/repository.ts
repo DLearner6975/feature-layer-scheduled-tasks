@@ -319,7 +319,7 @@ export async function finishSyncRunSuccess(
   },
 ) {
   await db.transaction(async (tx) => {
-    if (context.mode === "incremental" || context.mode === "full") {
+    if (context.mode === "full") {
       await tx
         .update(syncMetadata)
         .set({

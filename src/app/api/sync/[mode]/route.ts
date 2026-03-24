@@ -17,7 +17,7 @@ async function resolveMode(context: SyncRouteContext) {
   const { mode } = await context.params;
 
   if (!isSyncMode(mode)) {
-    throw new Error("Unsupported sync mode.");
+    throw new Error("Unsupported sync mode. Use full or reconcile.");
   }
 
   return mode;
