@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import {
   boolean,
   doublePrecision,
@@ -67,10 +66,6 @@ export const syncRuns = pgTable(
     recordsUpserted: integer("records_upserted").notNull().default(0),
     recordsSoftDeleted: integer("records_soft_deleted").notNull().default(0),
     errorText: text("error_text"),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .notNull()
-      .default(sql`'{}'::jsonb`),
   },
   (table) => [
     index("sync_runs_sync_key_started_at_idx").on(

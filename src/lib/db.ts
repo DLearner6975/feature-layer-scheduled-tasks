@@ -1,5 +1,5 @@
 import { Pool, neonConfig, type PoolClient } from "@neondatabase/serverless";
-import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
+import { drizzle } from "drizzle-orm/neon-serverless";
 import ws from "ws";
 
 import * as schema from "@/lib/db/schema";
@@ -7,10 +7,8 @@ import { getDatabaseUrl } from "@/lib/env";
 
 declare global {
   var __syncPool: Pool | undefined;
-  var __syncDb: SyncDb | undefined;
 }
 
-export type SyncDb = NeonDatabase<typeof schema>;
 export type SyncDbSession = ReturnType<typeof createSessionDb>;
 
 function configureNeon() {
@@ -30,13 +28,6 @@ function createPool() {
   });
 }
 
-function createPoolDb(pool: Pool) {
-  return drizzle({
-    client: pool,
-    schema,
-  });
-}
-
 function createSessionDb(client: PoolClient) {
   return drizzle({
     client,
@@ -50,14 +41,6 @@ function getPool() {
   }
 
   return globalThis.__syncPool;
-}
-
-export function getDb(): SyncDb {
-  if (!globalThis.__syncDb) {
-    globalThis.__syncDb = createPoolDb(getPool());
-  }
-
-  return globalThis.__syncDb;
 }
 
 export async function withDbConnection<T>(

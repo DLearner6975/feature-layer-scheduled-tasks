@@ -5,7 +5,6 @@ import type { SyncConfig } from "@/lib/env";
 import { normalizeFeatureRecord } from "./transform";
 
 const baseConfig: SyncConfig = {
-  databaseUrl: "postgres://example",
   cronSecret: "secret",
   syncKey: "arcgis-feature-layer",
   sourceFeatureLayerUrl: "https://example.com/feature-layer/0",

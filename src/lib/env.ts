@@ -72,7 +72,6 @@ function readCsv(name: string): string[] {
 }
 
 export type SyncConfig = {
-  databaseUrl: string;
   cronSecret: string;
   syncKey: string;
   sourceFeatureLayerUrl: string;
@@ -101,7 +100,6 @@ export function getDatabaseUrl(): string {
 
 export function getSyncConfig(): SyncConfig {
   return {
-    databaseUrl: getDatabaseUrl(),
     cronSecret: requireEnv("CRON_SECRET"),
     syncKey: process.env.SOURCE_SYNC_KEY ?? "arcgis-feature-layer",
     sourceFeatureLayerUrl: requireEnv("SOURCE_FEATURE_LAYER_URL"),

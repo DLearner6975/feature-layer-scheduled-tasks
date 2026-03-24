@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncConfig } from "@/lib/env";
 
 const baseConfig: SyncConfig = {
-  databaseUrl: "postgres://example",
   cronSecret: "secret",
   syncKey: "arcgis-feature-layer",
   sourceFeatureLayerUrl: "https://example.com/feature-layer/0",

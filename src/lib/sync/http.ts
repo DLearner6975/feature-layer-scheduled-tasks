@@ -4,7 +4,7 @@ import { getCronSecret } from "@/lib/env";
 
 import { SyncAlreadyRunningError } from "./errors";
 import { runSyncJob } from "./run-sync";
-import { isSyncMode, type SyncMode } from "./types";
+import type { SyncMode } from "./types";
 
 function isAuthorized(request: NextRequest): boolean {
   const authHeader = request.headers.get("authorization");
@@ -42,20 +42,4 @@ export async function executeSyncRequest(
 
     return Response.json({ error: message }, { status: 500 });
   }
-}
-
-export async function parseRequestedMode(
-  request: NextRequest,
-): Promise<SyncMode> {
-  const rawBody = await request.text();
-  const body = rawBody ? ((JSON.parse(rawBody) as { mode?: string }) ?? null) : null;
-  const requestedMode = body?.mode ?? "incremental";
-
-  if (!isSyncMode(requestedMode)) {
-    throw new Error(
-      "Mode must be incremental, reconcile, or full.",
-    );
-  }
-
-  return requestedMode;
 }

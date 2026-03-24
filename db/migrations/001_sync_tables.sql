@@ -23,8 +23,7 @@ create table if not exists sync_runs (
   records_fetched integer not null default 0,
   records_upserted integer not null default 0,
   records_soft_deleted integer not null default 0,
-  error_text text,
-  metadata jsonb not null default '{}'::jsonb
+  error_text text
 );
 
 create index if not exists sync_runs_sync_key_started_at_idx

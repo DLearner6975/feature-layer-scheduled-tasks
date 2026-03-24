@@ -5,7 +5,6 @@ import type { SyncConfig } from '@/lib/env';
 import type { ArcGisFeature, SyncMode } from './types';
 
 const config: SyncConfig = {
-  databaseUrl: 'postgres://example',
   cronSecret: 'secret',
   syncKey: 'arcgis-feature-layer',
   sourceFeatureLayerUrl:

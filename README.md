@@ -12,7 +12,7 @@ This project includes a production-oriented synchronization pipeline for importi
   - honors upstream delete markers when available
   - runs periodic reconciliation that soft-deletes rows not seen in a full-source pass
 - Logs every run in `sync_runs`
-- Exposes protected App Router endpoints for manual or scheduled execution
+- Exposes protected mode-based App Router endpoints for manual or scheduled execution
 
 ## Database Setup
 
@@ -31,7 +31,7 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
-The original SQL baseline still lives in `db/migrations/001_sync_tables.sql` and should match the Drizzle schema.
+The SQL migration history lives in `db/migrations/`. For schema changes over time, use `db:migrate` (or apply migrations in order) so your database reflects the latest Drizzle schema.
 
 ## Environment
 
@@ -79,40 +79,32 @@ For hosted feature layers, point `SOURCE_FEATURE_LAYER_URL` at a specific layer 
 
 ## Routes
 
-Manual trigger:
-
-```bash
-curl -X POST http://localhost:3000/api/sync \
-  -H "Authorization: Bearer $CRON_SECRET" \
-  -H "Content-Type: application/json" \
-  -d '{"mode":"incremental"}'
-```
-
-Manual reconciliation (full fetch + soft-delete rows missing from the source pass):
-
-```bash
-curl -X POST http://localhost:3000/api/sync \
-  -H "Authorization: Bearer $CRON_SECRET" \
-  -H "Content-Type: application/json" \
-  -d '{"mode":"reconcile"}'
-```
-
-Nightly-style **full layer load** (same fetch as reconcile, but **no** soft-delete sweep; updates `last_synced_at` like incremental):
-
-```bash
-curl -X POST http://localhost:3000/api/sync \
-  -H "Authorization: Bearer $CRON_SECRET" \
-  -H "Content-Type: application/json" \
-  -d '{"mode":"full"}'
-```
-
-Direct scheduled routes:
+Mode-based routes (cron-friendly):
 
 - `GET /api/sync/incremental`
 - `GET /api/sync/full`
 - `GET /api/sync/reconcile`
 
-Both route styles require `Authorization: Bearer <CRON_SECRET>`.
+You can also call these endpoints with `POST` (same behavior) when manually triggering from scripts.
+
+All route requests require `Authorization: Bearer <CRON_SECRET>`.
+
+Manual examples:
+
+```bash
+curl -X POST http://localhost:3000/api/sync/incremental \
+  -H "Authorization: Bearer $CRON_SECRET"
+```
+
+```bash
+curl -X POST http://localhost:3000/api/sync/reconcile \
+  -H "Authorization: Bearer $CRON_SECRET"
+```
+
+```bash
+curl -X POST http://localhost:3000/api/sync/full \
+  -H "Authorization: Bearer $CRON_SECRET"
+```
 
 ## Scheduler
 
@@ -142,8 +134,6 @@ App Router sync routes use `maxDuration = 300` (5 minutes). If a run stops early
 | Run ends early | Vercel `maxDuration`; reduce page size or move the cron to a longer-running worker (see above). |
 
 Verify health: query `sync_runs` for `status`, `records_fetched`, `records_upserted`, and compare `sync_records` counts to Esri `returnCountOnly` for the same `where` (with auth).
-
-Apply `db/migrations/002_sync_runs_mode_full.sql` if your database was created from `001` only, so `sync_runs.mode` accepts `full`.
 
 ## Local Development
 
@@ -182,7 +172,7 @@ limit 5;
 
 select count(*) from sync_records;
 
-select source_id, source_updated_at, attributes->>'name' as name
+select source_id, source_updated_at, trl_name, park_name
 from sync_records
 limit 20;
 ```
