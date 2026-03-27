@@ -10,6 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrations": "drizzle-kit migrate",
+    "db:migrate:verbose": "tsx scripts/db-migrate-verbose.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "sync:once": "tsx scripts/sync-once.ts"
