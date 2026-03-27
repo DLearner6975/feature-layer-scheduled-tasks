@@ -1,5 +1,5 @@
-export type SyncMode = "reconcile" | "full";
-export type SyncRunStatus = "running" | "success" | "failed";
+export type SyncMode = 'reconcile' | 'full';
+export type SyncRunStatus = 'running' | 'success' | 'failed';
 
 export type ArcGisFeature = {
   attributes?: Record<string, unknown>;
@@ -65,7 +65,7 @@ export type SyncRunContext = {
 export type SyncRunSummary = {
   runId: string;
   mode: SyncMode;
-  status: "success";
+  status: 'success';
   checkpointBefore: string | null;
   checkpointAfter: string | null;
   durationMs: number;
@@ -75,5 +75,5 @@ export type SyncRunSummary = {
 };
 
 export function isSyncMode(value: string): value is SyncMode {
-  return value === "reconcile" || value === "full";
+  return value === 'reconcile' || value === 'full';
 }
