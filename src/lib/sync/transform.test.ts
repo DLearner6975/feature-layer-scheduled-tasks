@@ -23,16 +23,14 @@ const baseConfig: SyncConfig = {
   sourcePageSize: 500,
   sourceReturnGeometry: true,
   sourceRequestTimeoutMs: 30_000,
-  syncOverlapSeconds: 1,
-  sourceEditedAtQueryFormat: "timestamp",
 };
 
 describe("normalizeFeatureRecord", () => {
-  it("creates the same hash for semantically identical payloads", () => {
-    const seenAt = new Date("2025-01-01T00:00:00.000Z");
+  it("extracts the same flat fields from semantically identical payloads", () => {
     const first = normalizeFeatureRecord(
       {
         attributes: {
+          FID: "trail-1",
           OBJECTID: "1",
           TRL_NAME: "Backbone Trail",
           TRL_ID: 30012,
@@ -46,12 +44,11 @@ describe("normalizeFeatureRecord", () => {
         },
       },
       baseConfig,
-      "run-1",
-      seenAt,
     );
     const second = normalizeFeatureRecord(
       {
         attributes: {
+          FID: "trail-1",
           LON: -118.81594009,
           last_edited_date: "2025-01-01T00:00:00.000Z",
           TRL_ID: 30012,
@@ -65,36 +62,44 @@ describe("normalizeFeatureRecord", () => {
         },
       },
       baseConfig,
-      "run-2",
-      seenAt,
     );
 
-    expect(first.recordHash).toBe(second.recordHash);
+    expect(first.flat).toEqual(second.flat);
   });
 
-  it("marks configured delete values as soft deleted", () => {
-    const seenAt = new Date("2025-01-02T00:00:00.000Z");
+  it("keeps explicit FID in flat when present", () => {
     const record = normalizeFeatureRecord(
       {
         attributes: {
+          FID: "trail-42",
           OBJECTID: 42,
           last_edited_date: Date.parse("2025-01-01T12:00:00.000Z"),
           status: "DELETED",
         },
       },
       baseConfig,
-      "run-delete",
-      seenAt,
     );
 
-    expect(record.isDeleted).toBe(true);
-    expect(record.deletedAt).toEqual(seenAt);
-    expect(record.sourceUpdatedAt.toISOString()).toBe(
-      "2025-01-01T12:00:00.000Z",
-    );
+    expect(record.flat.fid).toBe("trail-42");
+    expect(record.flat.status).toBe("DELETED");
   });
 
-  it("throws when the source id is missing", () => {
+  it("uses OBJECTID as fid when FID attribute is absent (ArcGIS default)", () => {
+    const record = normalizeFeatureRecord(
+      {
+        attributes: {
+          OBJECTID: 9001,
+          last_edited_date: "2025-01-01T00:00:00.000Z",
+        },
+      },
+      baseConfig,
+    );
+
+    expect(record.flat.fid).toBe("9001");
+    expect(record.flat.objectid).toBe("9001");
+  });
+
+  it("throws when no row key can be resolved", () => {
     expect(() =>
       normalizeFeatureRecord(
         {
@@ -103,9 +108,9 @@ describe("normalizeFeatureRecord", () => {
           },
         },
         baseConfig,
-        "run-invalid",
-        new Date("2025-01-01T00:00:00.000Z"),
       ),
-    ).toThrow("Feature is missing OBJECTID.");
+    ).toThrow(
+      "Feature is missing a row key: set FID or objectid, or OBJECTID.",
+    );
   });
 });

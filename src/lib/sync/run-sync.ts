@@ -2,9 +2,9 @@ import { withDbConnection } from "@/lib/db";
 import { getSyncConfig } from "@/lib/env";
 import { logError, logInfo } from "@/lib/logger";
 
-import { finishSyncRunFailure, finishSyncRunSuccess, softDeleteMissingRecords, startSyncRun, upsertFeatureBatch, withSyncLock } from "./repository";
+import { finishSyncRunFailure, finishSyncRunSuccess, startSyncRun, upsertFeatureBatch, withSyncLock } from "./repository";
 import { fetchFeatureBatches } from "./source-client";
-import { normalizeFeatureRecord } from "./transform";
+import { getFeatureEditedAt, normalizeFeatureRecord } from "./transform";
 import type { SyncMode, SyncRunSummary } from "./types";
 
 function getErrorMessage(error: unknown): string {
@@ -34,7 +34,6 @@ export async function runSyncJob(
         pagesFetched: 0,
         recordsFetched: 0,
         recordsUpserted: 0,
-        recordsSoftDeleted: 0,
       };
       let checkpointAfter = context.checkpoint.lastSyncedAt;
 
@@ -51,20 +50,15 @@ export async function runSyncJob(
           stats.pagesFetched += 1;
           stats.recordsFetched += features.length;
 
-          const seenAt = new Date();
-          const normalizedBatch = features.map((feature) =>
-            normalizeFeatureRecord(feature, config, context.runId, seenAt),
-          );
+          const normalizedBatch = features.map((feature) => {
+            const editedAt = getFeatureEditedAt(feature, config);
 
-          for (const record of normalizedBatch) {
-            if (!checkpointAfter || record.sourceUpdatedAt > checkpointAfter) {
-              checkpointAfter = record.sourceUpdatedAt;
+            if (!checkpointAfter || editedAt > checkpointAfter) {
+              checkpointAfter = editedAt;
             }
 
-            if (record.isDeleted) {
-              stats.recordsSoftDeleted += 1;
-            }
-          }
+            return normalizeFeatureRecord(feature, config);
+          });
 
           stats.recordsUpserted += await upsertFeatureBatch(
             lockedDb,
@@ -80,15 +74,6 @@ export async function runSyncJob(
           });
         }
 
-        if (mode === "reconcile") {
-          stats.recordsSoftDeleted += await softDeleteMissingRecords(
-            lockedDb,
-            config.syncKey,
-            context.runId,
-            new Date(),
-          );
-        }
-
         const durationMs = Date.now() - startedAt;
         const finalCheckpoint =
           mode === "full" ? checkpointAfter : context.checkpoint.lastSyncedAt;
@@ -98,7 +83,6 @@ export async function runSyncJob(
           pagesFetched: stats.pagesFetched,
           recordsFetched: stats.recordsFetched,
           recordsUpserted: stats.recordsUpserted,
-          recordsSoftDeleted: stats.recordsSoftDeleted,
           checkpointAfter: finalCheckpoint,
         });
 
@@ -112,7 +96,6 @@ export async function runSyncJob(
           pagesFetched: stats.pagesFetched,
           recordsFetched: stats.recordsFetched,
           recordsUpserted: stats.recordsUpserted,
-          recordsSoftDeleted: stats.recordsSoftDeleted,
         };
 
         logInfo("sync.completed", summary);

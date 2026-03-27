@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import type { SyncConfig } from "@/lib/env";
 
 import type {
@@ -8,25 +6,25 @@ import type {
   SyncRecordFlatFields,
 } from "./types";
 
-function normalizeDeletedValues(values: string[]) {
-  return values.map((value) => value.trim().toLowerCase());
-}
-
-function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
+/**
+ * Primary key for `feature_layer.fid`: explicit FID when present, else `objectid`,
+ * else the configured source id field (commonly OBJECTID). ArcGIS layers often
+ * omit a separate FID attribute.
+ */
+function resolvePersistedFid(
+  flat: SyncRecordFlatFields,
+  attributes: Record<string, unknown>,
+  config: SyncConfig,
+): string | null {
+  if (flat.fid) {
+    return flat.fid;
   }
 
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  if (flat.objectid) {
+    return flat.objectid;
   }
 
-  const objectValue = value as Record<string, unknown>;
-  const keys = Object.keys(objectValue).sort();
-
-  return `{${keys
-    .map((key) => `${JSON.stringify(key)}:${stableStringify(objectValue[key])}`)
-    .join(",")}}`;
+  return strAttr(pickAttr(attributes, config.sourceIdField));
 }
 
 function toDate(value: unknown, fieldName: string): Date {
@@ -47,23 +45,6 @@ function toDate(value: unknown, fieldName: string): Date {
   }
 
   throw new Error(`Could not parse ${fieldName} as a date.`);
-}
-
-function isDeletedFeature(
-  attributes: Record<string, unknown>,
-  config: SyncConfig,
-): boolean {
-  if (!config.sourceDeletedField || config.sourceDeletedValues.length === 0) {
-    return false;
-  }
-
-  const rawValue = attributes[config.sourceDeletedField];
-  if (rawValue === undefined || rawValue === null) {
-    return false;
-  }
-
-  const normalized = String(rawValue).trim().toLowerCase();
-  return normalizeDeletedValues(config.sourceDeletedValues).includes(normalized);
 }
 
 function pickAttr(
@@ -165,37 +146,6 @@ function optionalDateAttr(value: unknown): Date | null {
   return null;
 }
 
-function flatFieldsForHash(flat: SyncRecordFlatFields): Record<string, unknown> {
-  return {
-    cityJur: flat.cityJur,
-    creationDate: flat.creationDate?.toISOString() ?? null,
-    editDate: flat.editDate?.toISOString() ?? null,
-    editor: flat.editor,
-    elevFt: flat.elevFt,
-    featCmnt: flat.featCmnt,
-    featureCode: flat.featureCode,
-    fid: flat.fid,
-    globalId: flat.globalId,
-    lat: flat.lat,
-    lon: flat.lon,
-    objectId2: flat.objectId2,
-    objectid: flat.objectid,
-    parkName: flat.parkName,
-    parking: flat.parking,
-    photo: flat.photo,
-    pointX: flat.pointX,
-    pointY: flat.pointY,
-    segId: flat.segId,
-    status: flat.status,
-    supDist: flat.supDist,
-    trlId: flat.trlId,
-    trlName: flat.trlName,
-    xStreet: flat.xStreet,
-    zipCode: flat.zipCode,
-    creator: flat.creator,
-  };
-}
-
 function buildFlatFieldsFromAttributes(
   attributes: Record<string, unknown>,
 ): SyncRecordFlatFields {
@@ -231,53 +181,29 @@ function buildFlatFieldsFromAttributes(
   };
 }
 
-function buildRecordHash(
-  flat: SyncRecordFlatFields,
-  geometry: Record<string, unknown> | null,
-  isDeleted: boolean,
-) {
-  return createHash("sha256")
-    .update(
-      stableStringify({
-        flat: flatFieldsForHash(flat),
-        geometry,
-        isDeleted,
-      }),
-    )
-    .digest("hex");
+export function getFeatureEditedAt(
+  feature: ArcGisFeature,
+  config: SyncConfig,
+): Date {
+  const attributes = feature.attributes ?? {};
+  return toDate(attributes[config.sourceEditedAtField], config.sourceEditedAtField);
 }
 
 export function normalizeFeatureRecord(
   feature: ArcGisFeature,
   config: SyncConfig,
-  runId: string,
-  lastSeenAt: Date,
 ): NormalizedFeatureRecord {
   const attributes = feature.attributes ?? {};
-  const sourceIdValue = attributes[config.sourceIdField];
+  const flat = buildFlatFieldsFromAttributes(attributes);
+  const fid = resolvePersistedFid(flat, attributes, config);
 
-  if (sourceIdValue === undefined || sourceIdValue === null) {
-    throw new Error(`Feature is missing ${config.sourceIdField}.`);
+  if (!fid) {
+    throw new Error(
+      `Feature is missing a row key: set FID or objectid, or ${config.sourceIdField}.`,
+    );
   }
 
-  const sourceUpdatedAt = toDate(
-    attributes[config.sourceEditedAtField],
-    config.sourceEditedAtField,
-  );
-  const isDeleted = isDeletedFeature(attributes, config);
-  const geometry = feature.geometry ?? null;
-  const flat = buildFlatFieldsFromAttributes(attributes);
-
   return {
-    syncKey: config.syncKey,
-    sourceId: String(sourceIdValue),
-    sourceUpdatedAt,
-    flat,
-    geometry,
-    recordHash: buildRecordHash(flat, geometry, isDeleted),
-    isDeleted,
-    deletedAt: isDeleted ? lastSeenAt : null,
-    lastSeenAt,
-    lastSeenRunId: runId,
+    flat: { ...flat, fid },
   };
 }

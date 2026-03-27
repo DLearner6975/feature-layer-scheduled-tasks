@@ -1,15 +1,16 @@
-import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { eq, sql } from 'drizzle-orm';
 
-import { type SyncDbSession } from "@/lib/db";
-import { syncMetadata, syncRecords, syncRuns } from "@/lib/db/schema";
+import { type SyncDbSession } from '@/lib/db';
+import { syncMetadata, syncRuns } from '@/lib/db/schema';
 
 import type {
   NormalizedFeatureRecord,
   SyncCheckpoint,
   SyncMode,
+  SyncRecordFlatFields,
   SyncRunContext,
-} from "./types";
-import { SyncAlreadyRunningError } from "./errors";
+} from './types';
+import { SyncAlreadyRunningError } from './errors';
 
 const LOCK_NAMESPACE = 18_641;
 
@@ -37,143 +38,81 @@ function toDateOrNull(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-const UPSERT_VALUE_COLUMNS = 35;
+/** DB column names for `SyncRecordFlatFields`, in stable upsert order. */
+const FLAT_SQL_COLUMNS: Record<keyof SyncRecordFlatFields, string> = {
+  objectid: 'objectid',
+  trlName: 'trl_name',
+  parkName: 'park_name',
+  trlId: 'trl_id',
+  segId: 'seg_id',
+  featureCode: 'feature_code',
+  featCmnt: 'feat_cmnt',
+  elevFt: 'elev_ft',
+  cityJur: 'city_jur',
+  zipCode: 'zip_code',
+  supDist: 'sup_dist',
+  xStreet: 'x_street',
+  parking: 'parking',
+  photo: 'photo',
+  lat: 'lat',
+  lon: 'lon',
+  fid: 'fid',
+  pointX: 'point_x',
+  pointY: 'point_y',
+  objectId2: 'object_id_2',
+  globalId: 'global_id',
+  creationDate: 'creation_date',
+  creator: 'creator',
+  editDate: 'edit_date',
+  editor: 'editor',
+  status: 'status',
+};
+
+const FLAT_FIELD_ORDER = Object.keys(FLAT_SQL_COLUMNS) as (keyof SyncRecordFlatFields)[];
+
+const UPSERT_VALUE_COLUMNS = FLAT_FIELD_ORDER.length;
+
+const FLAT_INSERT_COLUMNS = FLAT_FIELD_ORDER.map((k) => FLAT_SQL_COLUMNS[k]).join(',\n        ');
+
+const FLAT_CONFLICT_SET = FLAT_FIELD_ORDER
+  .filter((key) => key !== 'fid')
+  .map(
+  (k) => `${FLAT_SQL_COLUMNS[k]} = excluded.${FLAT_SQL_COLUMNS[k]}`,
+  )
+  .join(',\n        ');
+
+function buildUpsertFeatureValues(record: NormalizedFeatureRecord): unknown[] {
+  return FLAT_FIELD_ORDER.map((key) => record.flat[key]);
+}
 
 function buildUpsertFeatureBatchQuery(records: NormalizedFeatureRecord[]) {
   const values: unknown[] = [];
   const placeholders = records
     .map((record, index) => {
       const start = index * UPSERT_VALUE_COLUMNS;
-      const f = record.flat;
 
-      values.push(
-        record.syncKey,
-        record.sourceId,
-        record.sourceUpdatedAt,
-        f.objectid,
-        f.trlName,
-        f.parkName,
-        f.trlId,
-        f.segId,
-        f.featureCode,
-        f.featCmnt,
-        f.elevFt,
-        f.cityJur,
-        f.zipCode,
-        f.supDist,
-        f.xStreet,
-        f.parking,
-        f.photo,
-        f.lat,
-        f.lon,
-        f.fid,
-        f.pointX,
-        f.pointY,
-        f.objectId2,
-        f.globalId,
-        f.creationDate,
-        f.creator,
-        f.editDate,
-        f.editor,
-        f.status,
-        record.geometry,
-        record.recordHash,
-        record.isDeleted,
-        record.deletedAt,
-        record.lastSeenAt,
-        record.lastSeenRunId,
-      );
+      values.push(...buildUpsertFeatureValues(record));
 
       const indices = Array.from(
         { length: UPSERT_VALUE_COLUMNS },
         (_, columnIndex) => `$${start + columnIndex + 1}`,
       );
 
-      return `(${indices.join(", ")})`;
+      return `(${indices.join(', ')})`;
     })
-    .join(", ");
+    .join(', ');
 
   return {
     text: `
-      insert into sync_records (
-        sync_key,
-        source_id,
-        source_updated_at,
-        objectid,
-        trl_name,
-        park_name,
-        trl_id,
-        seg_id,
-        feature_code,
-        feat_cmnt,
-        elev_ft,
-        city_jur,
-        zip_code,
-        sup_dist,
-        x_street,
-        parking,
-        photo,
-        lat,
-        lon,
-        fid,
-        point_x,
-        point_y,
-        object_id_2,
-        global_id,
-        creation_date,
-        creator,
-        edit_date,
-        editor,
-        status,
-        geometry,
-        record_hash,
-        is_deleted,
-        deleted_at,
-        last_seen_at,
-        last_seen_run_id
+      insert into feature_layer (
+        ${FLAT_INSERT_COLUMNS}
       )
       values ${placeholders}
-      on conflict (sync_key, source_id) do update
+      on conflict (fid) do update
       set
-        source_updated_at = excluded.source_updated_at,
-        objectid = excluded.objectid,
-        trl_name = excluded.trl_name,
-        park_name = excluded.park_name,
-        trl_id = excluded.trl_id,
-        seg_id = excluded.seg_id,
-        feature_code = excluded.feature_code,
-        feat_cmnt = excluded.feat_cmnt,
-        elev_ft = excluded.elev_ft,
-        city_jur = excluded.city_jur,
-        zip_code = excluded.zip_code,
-        sup_dist = excluded.sup_dist,
-        x_street = excluded.x_street,
-        parking = excluded.parking,
-        photo = excluded.photo,
-        lat = excluded.lat,
-        lon = excluded.lon,
-        fid = excluded.fid,
-        point_x = excluded.point_x,
-        point_y = excluded.point_y,
-        object_id_2 = excluded.object_id_2,
-        global_id = excluded.global_id,
-        creation_date = excluded.creation_date,
-        creator = excluded.creator,
-        edit_date = excluded.edit_date,
-        editor = excluded.editor,
-        status = excluded.status,
-        geometry = excluded.geometry,
-        record_hash = excluded.record_hash,
-        is_deleted = excluded.is_deleted,
-        deleted_at = excluded.deleted_at,
-        last_seen_at = excluded.last_seen_at,
-        last_seen_run_id = excluded.last_seen_run_id,
+        ${FLAT_CONFLICT_SET},
         updated_at = now()
-      where
-        sync_records.source_updated_at <= excluded.source_updated_at
-        or sync_records.record_hash is distinct from excluded.record_hash
-        or sync_records.is_deleted is distinct from excluded.is_deleted
-      returning source_id
+      returning fid
     `,
     values,
   };
@@ -197,7 +136,7 @@ export async function withSyncLock<T>(
 
   try {
     const lockResult = await db.$client.query<{ acquired: boolean }>(
-      "select pg_try_advisory_lock($1, $2) as acquired",
+      'select pg_try_advisory_lock($1, $2) as acquired',
       [LOCK_NAMESPACE, lockKey],
     );
     const lockRow = lockResult.rows[0];
@@ -209,7 +148,7 @@ export async function withSyncLock<T>(
     return await callback(db);
   } finally {
     try {
-      await db.$client.query("select pg_advisory_unlock($1, $2)", [
+      await db.$client.query('select pg_advisory_unlock($1, $2)', [
         LOCK_NAMESPACE,
         lockKey,
       ]);
@@ -246,7 +185,7 @@ export async function startSyncRun(
     .values({
       syncKey,
       mode,
-      status: "running",
+      status: 'running',
       triggeredBy,
       checkpointBefore: checkpoint.lastSyncedAt,
     })
@@ -271,39 +210,12 @@ export async function upsertFeatureBatch(
   }
 
   const query = buildUpsertFeatureBatchQuery(records);
-  const result = await db.$client.query<{ source_id: string }>(
+  const result = await db.$client.query<{ fid: string }>(
     query.text,
     query.values,
   );
 
   return result.rowCount ?? result.rows.length;
-}
-
-export async function softDeleteMissingRecords(
-  db: SyncDbSession,
-  syncKey: string,
-  runId: string,
-  deletedAt: Date,
-): Promise<number> {
-  const result = await db
-    .update(syncRecords)
-    .set({
-      isDeleted: true,
-      deletedAt: sql`coalesce(${syncRecords.deletedAt}, ${deletedAt})`,
-      updatedAt: sql`now()`,
-    })
-    .where(
-      and(
-        eq(syncRecords.syncKey, syncKey),
-        eq(syncRecords.isDeleted, false),
-        or(isNull(syncRecords.lastSeenRunId), ne(syncRecords.lastSeenRunId, runId)),
-      ),
-    )
-    .returning({
-      sourceId: syncRecords.sourceId,
-    });
-
-  return result.length;
 }
 
 export async function finishSyncRunSuccess(
@@ -314,12 +226,11 @@ export async function finishSyncRunSuccess(
     pagesFetched: number;
     recordsFetched: number;
     recordsUpserted: number;
-    recordsSoftDeleted: number;
     checkpointAfter: Date | null;
   },
 ) {
   await db.transaction(async (tx) => {
-    if (context.mode === "full") {
+    if (context.mode === 'full') {
       await tx
         .update(syncMetadata)
         .set({
@@ -342,14 +253,13 @@ export async function finishSyncRunSuccess(
     await tx
       .update(syncRuns)
       .set({
-        status: "success",
+        status: 'success',
         finishedAt: sql`now()`,
         durationMs: summary.durationMs,
         checkpointAfter: summary.checkpointAfter,
         pagesFetched: summary.pagesFetched,
         recordsFetched: summary.recordsFetched,
         recordsUpserted: summary.recordsUpserted,
-        recordsSoftDeleted: summary.recordsSoftDeleted,
       })
       .where(eq(syncRuns.id, context.runId));
   });
@@ -363,7 +273,7 @@ export async function finishSyncRunFailure(
   await db
     .update(syncRuns)
     .set({
-      status: "failed",
+      status: 'failed',
       finishedAt: sql`now()`,
       errorText: errorMessage,
     })

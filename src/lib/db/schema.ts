@@ -1,15 +1,4 @@
-import {
-  boolean,
-  doublePrecision,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  primaryKey,
-  text,
-  timestamp,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { doublePrecision, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import type { SyncMode, SyncRunStatus } from "@/lib/sync/types";
 
@@ -64,7 +53,6 @@ export const syncRuns = pgTable(
     pagesFetched: integer("pages_fetched").notNull().default(0),
     recordsFetched: integer("records_fetched").notNull().default(0),
     recordsUpserted: integer("records_upserted").notNull().default(0),
-    recordsSoftDeleted: integer("records_soft_deleted").notNull().default(0),
     errorText: text("error_text"),
   },
   (table) => [
@@ -75,90 +63,49 @@ export const syncRuns = pgTable(
   ],
 );
 
-export const syncRecords = pgTable(
-  "sync_records",
-  {
-    syncKey: text("sync_key")
-      .notNull()
-      .references(() => syncMetadata.syncKey),
-    sourceId: text("source_id").notNull(),
-    sourceUpdatedAt: timestamp("source_updated_at", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-    objectid: text("objectid"),
-    trlName: text("trl_name"),
-    parkName: text("park_name"),
-    trlId: integer("trl_id"),
-    segId: text("seg_id"),
-    featureCode: text("feature_code"),
-    featCmnt: text("feat_cmnt"),
-    elevFt: text("elev_ft"),
-    cityJur: text("city_jur"),
-    zipCode: text("zip_code"),
-    supDist: text("sup_dist"),
-    xStreet: text("x_street"),
-    parking: text("parking"),
-    photo: text("photo"),
-    lat: doublePrecision("lat"),
-    lon: doublePrecision("lon"),
-    fid: text("fid"),
-    pointX: doublePrecision("point_x"),
-    pointY: doublePrecision("point_y"),
-    objectId2: integer("object_id_2"),
-    globalId: text("global_id"),
-    creationDate: timestamp("creation_date", {
-      withTimezone: true,
-      mode: "date",
-    }),
-    creator: text("creator"),
-    editDate: timestamp("edit_date", {
-      withTimezone: true,
-      mode: "date",
-    }),
-    editor: text("editor"),
-    status: text("status"),
-    geometry: jsonb("geometry").$type<Record<string, unknown> | null>(),
-    recordHash: text("record_hash").notNull(),
-    isDeleted: boolean("is_deleted").notNull().default(false),
-    deletedAt: timestamp("deleted_at", {
-      withTimezone: true,
-      mode: "date",
-    }),
-    lastSeenAt: timestamp("last_seen_at", {
-      withTimezone: true,
-      mode: "date",
-    })
-      .notNull()
-      .defaultNow(),
-    lastSeenRunId: uuid("last_seen_run_id"),
-    createdAt: timestamp("created_at", {
-      withTimezone: true,
-      mode: "date",
-    })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", {
-      withTimezone: true,
-      mode: "date",
-    })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.syncKey, table.sourceId] }),
-    index("sync_records_sync_key_updated_idx").on(
-      table.syncKey,
-      table.sourceUpdatedAt.desc(),
-    ),
-    index("sync_records_sync_key_deleted_idx").on(
-      table.syncKey,
-      table.isDeleted,
-      table.deletedAt,
-    ),
-    index("sync_records_sync_key_seen_run_idx").on(
-      table.syncKey,
-      table.lastSeenRunId,
-    ),
-  ],
-);
+export const featureLayer = pgTable("feature_layer", {
+  objectid: text("objectid"),
+  trlName: text("trl_name"),
+  parkName: text("park_name"),
+  trlId: integer("trl_id"),
+  segId: text("seg_id"),
+  featureCode: text("feature_code"),
+  featCmnt: text("feat_cmnt"),
+  elevFt: text("elev_ft"),
+  cityJur: text("city_jur"),
+  zipCode: text("zip_code"),
+  supDist: text("sup_dist"),
+  xStreet: text("x_street"),
+  parking: text("parking"),
+  photo: text("photo"),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  fid: text("fid").primaryKey(),
+  pointX: doublePrecision("point_x"),
+  pointY: doublePrecision("point_y"),
+  objectId2: integer("object_id_2"),
+  globalId: text("global_id"),
+  creationDate: timestamp("creation_date", {
+    withTimezone: true,
+    mode: "date",
+  }),
+  creator: text("creator"),
+  editDate: timestamp("edit_date", {
+    withTimezone: true,
+    mode: "date",
+  }),
+  editor: text("editor"),
+  status: text("status"),
+  createdAt: timestamp("created_at", {
+    withTimezone: true,
+    mode: "date",
+  })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", {
+    withTimezone: true,
+    mode: "date",
+  })
+    .notNull()
+    .defaultNow(),
+});

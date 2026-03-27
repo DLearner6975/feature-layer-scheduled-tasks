@@ -12,7 +12,7 @@ import { loadEnvConfig } from "@next/env";
 import { desc, sql } from "drizzle-orm";
 
 import { withDbConnection } from "@/lib/db";
-import { syncRecords, syncRuns } from "@/lib/db/schema";
+import { featureLayer, syncRuns } from "@/lib/db/schema";
 import { runSyncJob } from "@/lib/sync/run-sync";
 import { isSyncMode, type SyncMode } from "@/lib/sync/types";
 
@@ -46,7 +46,7 @@ async function main() {
 
     const [countRow] = await db
       .select({ total: sql<number>`count(*)::int` })
-      .from(syncRecords);
+      .from(featureLayer);
 
     const serialize = (row: typeof latest) =>
       row
@@ -65,7 +65,7 @@ async function main() {
           mode,
           summary,
           latestSyncRun: serialize(latest),
-          syncRecordsTotal: countRow?.total ?? null,
+          featureLayerTotal: countRow?.total ?? null,
         },
         null,
         2,

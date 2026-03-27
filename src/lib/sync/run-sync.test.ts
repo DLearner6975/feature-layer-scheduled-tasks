@@ -30,7 +30,6 @@ const sqlClient = { tag: 'sql-client' };
 const startSyncRunMock = vi.fn();
 const withSyncLockMock = vi.fn();
 const upsertFeatureBatchMock = vi.fn();
-const softDeleteMissingRecordsMock = vi.fn();
 const finishSyncRunSuccessMock = vi.fn();
 const finishSyncRunFailureMock = vi.fn();
 const fetchFeatureBatchesMock = vi.fn();
@@ -56,7 +55,6 @@ vi.mock('./repository', () => ({
   startSyncRun: startSyncRunMock,
   withSyncLock: withSyncLockMock,
   upsertFeatureBatch: upsertFeatureBatchMock,
-  softDeleteMissingRecords: softDeleteMissingRecordsMock,
   finishSyncRunSuccess: finishSyncRunSuccessMock,
   finishSyncRunFailure: finishSyncRunFailureMock,
 }));
@@ -80,6 +78,7 @@ function feature(
 ): ArcGisFeature {
   return {
     attributes: {
+      FID: `trail-${id}`,
       OBJECTID: id,
       last_edited_date: editedAtIso,
       status,
@@ -110,7 +109,6 @@ describe('runSyncJob', () => {
     );
     finishSyncRunSuccessMock.mockResolvedValue(undefined);
     finishSyncRunFailureMock.mockResolvedValue(undefined);
-    softDeleteMissingRecordsMock.mockResolvedValue(0);
     upsertFeatureBatchMock.mockImplementation(
       async (_sql, records) => records.length,
     );
@@ -195,13 +193,12 @@ describe('runSyncJob', () => {
     );
   });
 
-  it('soft deletes unseen rows during reconciliation runs', async () => {
+  it('preserves the previous checkpoint during reconciliation runs', async () => {
     fetchFeatureBatchesMock.mockReturnValue(
       createBatchGenerator([
         [feature(10, '2025-01-03T00:00:00.000Z', 'deleted')],
       ]),
     );
-    softDeleteMissingRecordsMock.mockResolvedValue(5);
 
     const { runSyncJob } = await import('./run-sync');
     const summary = await runSyncJob('reconcile', 'vercel-cron');
@@ -209,13 +206,7 @@ describe('runSyncJob', () => {
     expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
       config,
     );
-    expect(softDeleteMissingRecordsMock).toHaveBeenCalledWith(
-      sqlClient,
-      config.syncKey,
-      'reconcile-run-1',
-      expect.any(Date),
-    );
-    expect(summary.recordsSoftDeleted).toBe(6);
+    expect(upsertFeatureBatchMock).toHaveBeenCalledTimes(1);
     expect(summary.checkpointAfter).toBe('2025-01-01T00:00:00.000Z');
   });
 
@@ -232,8 +223,6 @@ describe('runSyncJob', () => {
     expect(fetchFeatureBatchesMock).toHaveBeenCalledWith(
       config,
     );
-    expect(softDeleteMissingRecordsMock).not.toHaveBeenCalled();
-    expect(summary.recordsSoftDeleted).toBe(0);
     expect(summary.checkpointAfter).toBe('2025-01-03T00:00:00.000Z');
     expect(finishSyncRunSuccessMock).toHaveBeenCalledWith(
       sqlClient,

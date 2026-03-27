@@ -5,11 +5,8 @@ This project includes a production-oriented synchronization pipeline for importi
 ## What It Does
 
 - Stores the latest full-load checkpoint in `sync_metadata.last_synced_at`
-- Performs batch upserts into `sync_records`
-- Keeps reruns idempotent with `ON CONFLICT` upserts keyed by `(sync_key, source_id)`
-- Applies hybrid delete handling:
-  - honors upstream delete markers when available
-  - runs periodic reconciliation that soft-deletes rows not seen in a full-source pass
+- Performs batch upserts into `feature_layer`
+- Keeps reruns idempotent with `ON CONFLICT` upserts keyed by `fid`
 - Logs every run in `sync_runs`
 - Exposes protected App Router endpoints for `full` and `reconcile` runs
 
@@ -124,7 +121,7 @@ App Router sync routes use `maxDuration = 300` (5 minutes). If a run stops early
 | Esri errors in logs | Auth/token, invalid `where` / `orderByFields`, or field types. |
 | Run ends early | Vercel `maxDuration`; reduce page size or move the cron to a longer-running worker (see above). |
 
-Verify health: query `sync_runs` for `status`, `records_fetched`, `records_upserted`, and compare `sync_records` counts to Esri `returnCountOnly` for the same `where` (with auth).
+Verify health: query `sync_runs` for `status`, `records_fetched`, `records_upserted`, and compare `feature_layer` row counts to Esri `returnCountOnly` for the same `where` (with auth).
 
 ## Local Development
 
@@ -147,11 +144,11 @@ pnpm sync:once           # default: full layer → loads all features, updates l
 pnpm sync:once reconcile
 ```
 
-The command prints JSON: `summary`, the latest `sync_runs` row, and **`syncRecordsTotal`** (row count in `sync_records`).
+The command prints JSON: `summary`, the latest `sync_runs` row, and **`featureLayerTotal`** (row count in `feature_layer`).
 
 ### Inspect rows in the database
 
-- **Drizzle Studio** (GUI): `pnpm db:studio` — open `sync_records` and `sync_runs`.
+- **Drizzle Studio** (GUI): `pnpm db:studio` — open `feature_layer` and `sync_runs`.
 - **SQL in Neon console**, for a quick sample:
 
 ```sql
@@ -160,10 +157,10 @@ from sync_runs
 order by started_at desc
 limit 5;
 
-select count(*) from sync_records;
+select count(*) from feature_layer;
 
-select source_id, source_updated_at, trl_name, park_name
-from sync_records
+select fid, trl_name, park_name
+from feature_layer
 limit 20;
 ```
 

@@ -47,16 +47,7 @@ export type SyncRecordFlatFields = {
 };
 
 export type NormalizedFeatureRecord = {
-  syncKey: string;
-  sourceId: string;
-  sourceUpdatedAt: Date;
   flat: SyncRecordFlatFields;
-  geometry: Record<string, unknown> | null;
-  recordHash: string;
-  isDeleted: boolean;
-  deletedAt: Date | null;
-  lastSeenAt: Date;
-  lastSeenRunId: string;
 };
 
 export type SyncCheckpoint = {
@@ -81,7 +72,6 @@ export type SyncRunSummary = {
   pagesFetched: number;
   recordsFetched: number;
   recordsUpserted: number;
-  recordsSoftDeleted: number;
 };
 
 export function isSyncMode(value: string): value is SyncMode {
