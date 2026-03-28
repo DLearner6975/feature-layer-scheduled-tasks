@@ -7,7 +7,7 @@ import type {
 } from "./types";
 
 /**
- * Primary key for `feature_layer.fid`: explicit FID when present, else `objectid`,
+ * Primary key for `feature_layer_write.fid` / `feature_layer.fid`: explicit FID when present, else `objectid`,
  * else the configured source id field (commonly OBJECTID). ArcGIS layers often
  * omit a separate FID attribute.
  */

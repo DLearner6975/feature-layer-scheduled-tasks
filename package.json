@@ -14,6 +14,8 @@
     "db:migrate:verbose": "tsx scripts/db-migrate-verbose.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
+    "db:studio:alt": "drizzle-kit studio --port 4984",
+    "db:list-tables": "tsx scripts/db-list-tables.ts",
     "sync:once": "tsx scripts/sync-once.ts"
   },
   "dependencies": {
@@ -25,6 +27,7 @@
     "ws": "^8.19.0"
   },
   "devDependencies": {
+    "@next/env": "16.2.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

@@ -5,7 +5,7 @@ This project includes a production-oriented synchronization pipeline for importi
 ## What It Does
 
 - Stores the latest full-load checkpoint in `sync_metadata.last_synced_at`
-- Performs batch upserts into `feature_layer`
+- Performs batch upserts into **`feature_layer_write`** (Esri ingest). A trigger keeps **`feature_layer`** in sync as the read model for apps, joins, and foreign keys.
 - Keeps reruns idempotent with `ON CONFLICT` upserts keyed by `fid`
 - Logs every run in `sync_runs`
 - Exposes protected App Router endpoints for `full` and `reconcile` runs
@@ -29,6 +29,21 @@ pnpm db:migrate
 
 The SQL migration history lives in `db/migrations/`. For schema changes over time, use `db:migrate` (or apply migrations in order) so your database reflects the latest Drizzle schema.
 
+If **`pnpm db:migrate`** or **`pnpm db:migrate:verbose`** errors with something like **another process using** the DB, **pooler**, or **connection** issues:
+
+1. **Close other clients** — Stop **Drizzle Studio**, Neon SQL tabs, and any app using that database so you are not at Neon’s **connection limit**.
+2. **Use a direct Neon URL for migrations** — Pooled hostnames (`…-pooler…` / PgBouncer) can break or contend with DDL. In Neon, copy the **direct** (non-pooler) connection string into **`DATABASE_URL_MIGRATE`**, run `pnpm db:migrate:verbose`, then keep using the pooled URL in **`DATABASE_URL`** for the app at runtime.
+3. **Wait and retry** — Transient pooler errors often clear after a few seconds.
+
+### Write vs read tables
+
+| Table | Purpose |
+| --- | --- |
+| **`feature_layer_write`** | Cron/sync upserts only (`ON CONFLICT` on `fid`). |
+| **`feature_layer`** | Read mirror—use this for **`SELECT`**, joins, and FKs from other tables. Updated automatically after each write to **`feature_layer_write`**. |
+
+Optional production hardening: create Postgres roles `cron_writer` and `app_reader`, then apply [`db/grants.sql`](db/grants.sql). Point runtime `DATABASE_URL` at `cron_writer`; use `app_reader` in consumer apps (never grant `app_reader` access to **`feature_layer_write`**).
+
 ## Environment
 
 Copy the sample environment file and fill in the real values:
@@ -43,10 +58,13 @@ Required variables:
 - `CRON_SECRET`
 - `SOURCE_FEATURE_LAYER_URL`
 
-`DATABASE_URL` should point to your Neon database, typically using the pooled connection string with `sslmode=require`.
+`DATABASE_URL` should point to your Neon database (for this worker, typically a **`cron_writer`**-style role in production), usually the pooled connection string with `sslmode=require`.
+
+For **`pnpm db:generate`** / **`pnpm db:migrate`**, use the database **owner** URL, or set **`DATABASE_URL_MIGRATE`** to that URL so migrations keep working while runtime `DATABASE_URL` uses a restricted role.
 
 Useful optional variables:
 
+- `DATABASE_URL_MIGRATE` (owner connection for Drizzle migrations; falls back to `DATABASE_URL`)
 - `SOURCE_SYNC_KEY`
 - `SOURCE_API_TOKEN`
 - `SOURCE_ARCGIS_USERNAME`
@@ -121,7 +139,7 @@ App Router sync routes use `maxDuration = 300` (5 minutes). If a run stops early
 | Esri errors in logs | Auth/token, invalid `where` / `orderByFields`, or field types. |
 | Run ends early | Vercel `maxDuration`; reduce page size or move the cron to a longer-running worker (see above). |
 
-Verify health: query `sync_runs` for `status`, `records_fetched`, `records_upserted`, and compare `feature_layer` row counts to Esri `returnCountOnly` for the same `where` (with auth).
+Verify health: query `sync_runs` for `status`, `records_fetched`, `records_upserted`, and compare **`feature_layer`** (or **`feature_layer_write`**) row counts to Esri `returnCountOnly` for the same `where` (with auth)—both tables should match after a successful run.
 
 ## Local Development
 
@@ -144,11 +162,13 @@ pnpm sync:once           # default: full layer → loads all features, updates l
 pnpm sync:once reconcile
 ```
 
-The command prints JSON: `summary`, the latest `sync_runs` row, and **`featureLayerTotal`** (row count in `feature_layer`).
+The command prints JSON: `summary`, the latest `sync_runs` row, and **`featureLayerTotal`** (row count in **`feature_layer`**, the read table).
 
 ### Inspect rows in the database
 
-- **Drizzle Studio** (GUI): `pnpm db:studio` — open `feature_layer` and `sync_runs`.
+- **Drizzle Studio** (GUI): `pnpm db:studio` — open **`feature_layer`**, **`feature_layer_write`**, and `sync_runs`. The Drizzle config loads the same env files as Next (`.env`, `.env.local`, etc.) so `DATABASE_URL` matches `pnpm dev` and `pnpm db:migrate`. If you see **`EADDRINUSE` on port 4983**, another Studio (or process) is still running—quit that terminal or run `lsof -ti :4983 | xargs kill` (macOS/Linux), or use **`pnpm db:studio:alt`** to listen on port **4984** (open the URL Drizzle prints).
+- **If Studio and `pnpm db:list-tables` disagree:** Drizzle Kit loads `.env` *before* `drizzle.config.ts`, and Next-style env merging does not override keys already in `process.env`. The repo uses [`load-drizzle-env.ts`](load-drizzle-env.ts) to clear `DATABASE_URL` / `DATABASE_URL_MIGRATE` and reload env so `.env.local` wins (same idea as `next dev`). Run `pnpm db:list-tables` after pulling latest — it should match Studio.
+- **If tables are still wrong:** run `pnpm db:list-tables`. If you only see **`feature_layer`** (no **`feature_layer_write`**), migration `0002` has not run on that database — run `pnpm db:migrate:verbose`. If **`DATABASE_URL_MIGRATE`** is set, it overrides `DATABASE_URL` for Studio/migrate; point both at the same Neon branch or unset migrate URL when debugging.
 - **SQL in Neon console**, for a quick sample:
 
 ```sql

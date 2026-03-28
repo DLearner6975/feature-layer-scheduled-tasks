@@ -63,49 +63,57 @@ export const syncRuns = pgTable(
   ],
 );
 
-export const featureLayer = pgTable("feature_layer", {
-  objectid: text("objectid"),
-  trlName: text("trl_name"),
-  parkName: text("park_name"),
-  trlId: integer("trl_id"),
-  segId: text("seg_id"),
-  featureCode: text("feature_code"),
-  featCmnt: text("feat_cmnt"),
-  elevFt: text("elev_ft"),
-  cityJur: text("city_jur"),
-  zipCode: text("zip_code"),
-  supDist: text("sup_dist"),
-  xStreet: text("x_street"),
-  parking: text("parking"),
-  photo: text("photo"),
-  lat: doublePrecision("lat"),
-  lon: doublePrecision("lon"),
-  fid: text("fid").primaryKey(),
-  pointX: doublePrecision("point_x"),
-  pointY: doublePrecision("point_y"),
-  objectId2: integer("object_id_2"),
-  globalId: text("global_id"),
-  creationDate: timestamp("creation_date", {
-    withTimezone: true,
-    mode: "date",
-  }),
-  creator: text("creator"),
-  editDate: timestamp("edit_date", {
-    withTimezone: true,
-    mode: "date",
-  }),
-  editor: text("editor"),
-  status: text("status"),
-  createdAt: timestamp("created_at", {
-    withTimezone: true,
-    mode: "date",
-  })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", {
-    withTimezone: true,
-    mode: "date",
-  })
-    .notNull()
-    .defaultNow(),
-});
+function featureLayerSharedColumns() {
+  return {
+    objectid: text("objectid"),
+    trlName: text("trl_name"),
+    parkName: text("park_name"),
+    trlId: integer("trl_id"),
+    segId: text("seg_id"),
+    featureCode: text("feature_code"),
+    featCmnt: text("feat_cmnt"),
+    elevFt: text("elev_ft"),
+    cityJur: text("city_jur"),
+    zipCode: text("zip_code"),
+    supDist: text("sup_dist"),
+    xStreet: text("x_street"),
+    parking: text("parking"),
+    photo: text("photo"),
+    lat: doublePrecision("lat"),
+    lon: doublePrecision("lon"),
+    fid: text("fid").primaryKey(),
+    pointX: doublePrecision("point_x"),
+    pointY: doublePrecision("point_y"),
+    objectId2: integer("object_id_2"),
+    globalId: text("global_id"),
+    creationDate: timestamp("creation_date", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    creator: text("creator"),
+    editDate: timestamp("edit_date", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    editor: text("editor"),
+    status: text("status"),
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
+  };
+}
+
+/** Esri sync upserts — source of truth for ingestion (cron only). */
+export const featureLayerWrite = pgTable("feature_layer_write", featureLayerSharedColumns());
+
+/** Read mirror of `feature_layer_write` — app-facing SELECTs, joins, FKs. */
+export const featureLayer = pgTable("feature_layer", featureLayerSharedColumns());

@@ -33,7 +33,7 @@ function readBoolean(name: string, fallback: boolean): boolean {
     return fallback;
   }
 
-  return value.toLowerCase() === "true";
+  return value.toLowerCase() === 'true';
 }
 
 function readCsv(name: string): string[] {
@@ -44,7 +44,7 @@ function readCsv(name: string): string[] {
   }
 
   return value
-    .split(",")
+    .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
 }
@@ -71,42 +71,52 @@ export type SyncConfig = {
 };
 
 export function getDatabaseUrl(): string {
-  return requireEnv("DATABASE_URL");
+  return requireEnv('DATABASE_URL');
+}
+
+/** Owner / migration URL for `drizzle-kit` and `db:migrate`. Falls back to `DATABASE_URL`. */
+export function getMigrationDatabaseUrl(): string {
+  const migrateUrl = process.env.DATABASE_URL_MIGRATE;
+  if (migrateUrl) {
+    return migrateUrl;
+  }
+
+  return requireEnv('DATABASE_URL');
 }
 
 export function getSyncConfig(): SyncConfig {
   return {
-    cronSecret: requireEnv("CRON_SECRET"),
-    syncKey: process.env.SOURCE_SYNC_KEY ?? "arcgis-feature-layer",
-    sourceFeatureLayerUrl: requireEnv("SOURCE_FEATURE_LAYER_URL"),
+    cronSecret: requireEnv('CRON_SECRET'),
+    syncKey: process.env.SOURCE_SYNC_KEY ?? 'arcgis-feature-layer',
+    sourceFeatureLayerUrl: requireEnv('SOURCE_FEATURE_LAYER_URL'),
     sourceApiToken: process.env.SOURCE_API_TOKEN,
     sourceArcGisUsername: process.env.SOURCE_ARCGIS_USERNAME,
     sourceArcGisPassword: process.env.SOURCE_ARCGIS_PASSWORD,
     sourceArcGisTokenUrl:
       process.env.SOURCE_ARCGIS_TOKEN_URL ??
-      "https://www.arcgis.com/sharing/rest/generateToken",
+      'https://www.arcgis.com/sharing/rest/generateToken',
     sourceArcGisReferer:
-      process.env.SOURCE_ARCGIS_REFERER ?? "https://www.arcgis.com",
+      process.env.SOURCE_ARCGIS_REFERER ?? 'https://www.arcgis.com',
     sourceArcGisTokenExpirationMinutes: readNumber(
-      "SOURCE_ARCGIS_TOKEN_EXPIRATION_MINUTES",
+      'SOURCE_ARCGIS_TOKEN_EXPIRATION_MINUTES',
       60,
     ),
-    sourceIdField: process.env.SOURCE_ID_FIELD ?? "OBJECTID",
+    sourceIdField: process.env.SOURCE_ID_FIELD ?? 'OBJECTID',
     sourceEditedAtField:
-      process.env.SOURCE_EDITED_AT_FIELD ?? "last_edited_date",
+      process.env.SOURCE_EDITED_AT_FIELD ?? 'last_edited_date',
     sourceDeletedField: process.env.SOURCE_DELETED_FIELD,
-    sourceDeletedValues: readCsv("SOURCE_DELETED_VALUES"),
-    sourceBaseWhere: process.env.SOURCE_BASE_WHERE ?? "1=1",
-    sourceOutFields: process.env.SOURCE_OUT_FIELDS ?? "*",
-    sourcePageSize: readNumber("SOURCE_PAGE_SIZE", DEFAULT_PAGE_SIZE),
-    sourceReturnGeometry: readBoolean("SOURCE_RETURN_GEOMETRY", true),
+    sourceDeletedValues: readCsv('SOURCE_DELETED_VALUES'),
+    sourceBaseWhere: process.env.SOURCE_BASE_WHERE ?? '1=1',
+    sourceOutFields: process.env.SOURCE_OUT_FIELDS ?? '*',
+    sourcePageSize: readNumber('SOURCE_PAGE_SIZE', DEFAULT_PAGE_SIZE),
+    sourceReturnGeometry: readBoolean('SOURCE_RETURN_GEOMETRY', true),
     sourceRequestTimeoutMs: readNumber(
-      "SOURCE_REQUEST_TIMEOUT_MS",
+      'SOURCE_REQUEST_TIMEOUT_MS',
       DEFAULT_TIMEOUT_MS,
     ),
   };
 }
 
 export function getCronSecret(): string {
-  return requireEnv("CRON_SECRET");
+  return requireEnv('CRON_SECRET');
 }

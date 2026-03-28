@@ -104,7 +104,7 @@ function buildUpsertFeatureBatchQuery(records: NormalizedFeatureRecord[]) {
 
   return {
     text: `
-      insert into feature_layer (
+      insert into feature_layer_write (
         ${FLAT_INSERT_COLUMNS}
       )
       values ${placeholders}
