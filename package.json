@@ -12,6 +12,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:migrations": "drizzle-kit migrate",
     "db:migrate:verbose": "tsx scripts/db-migrate-verbose.ts",
+    "db:migration": "tsx src/lib/db/migrate.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:studio:alt": "drizzle-kit studio --port 4984",
