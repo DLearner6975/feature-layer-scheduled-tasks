@@ -1,0 +1,1 @@
+ALTER TABLE "foo_bar" DROP COLUMN "email";

@@ -1,15 +1,15 @@
-import { defineConfig } from "drizzle-kit";
+import { defineConfig } from 'drizzle-kit';
 
 const databaseUrl = process.env.DATABASE_URL;
 
 if (!databaseUrl) {
-  throw new Error("Missing required environment variable: DATABASE_URL");
+  throw new Error('Missing required environment variable: DATABASE_URL');
 }
 
 export default defineConfig({
-  dialect: "postgresql",
-  schema: "./src/lib/db/schema.ts",
-  out: "./db/drizzle",
+  dialect: 'postgresql',
+  schema: './src/lib/db/schema.ts',
+  out: './db/drizzle',
   dbCredentials: {
     url: databaseUrl,
   },
