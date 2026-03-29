@@ -185,3 +185,8 @@ export const sport = pgTable('sport', {
   id: uuid('id').primaryKey().defaultRandom(),
   sportName: text('name').notNull(),
 });
+
+export const favoriteSport = pgTable('favorite_sport', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  favoriteSportName: text('name').notNull(),
+});

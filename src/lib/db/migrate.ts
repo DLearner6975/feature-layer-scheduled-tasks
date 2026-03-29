@@ -1,10 +1,7 @@
 import { drizzle } from 'drizzle-orm/neon-http';
 import { neon } from '@neondatabase/serverless';
 import { migrate } from 'drizzle-orm/neon-http/migrator';
-// import { config } from 'dotenv';
 import { getDatabaseUrl } from '../env';
-
-// config({ path: '.env' });
 
 const runMigrate = async () => {
   if (!getDatabaseUrl()) {
@@ -20,7 +17,6 @@ const runMigrate = async () => {
 
   await migrate(db, {
     migrationsFolder: './db/drizzle',
-    // migrationsSchema: './schema',
   });
 
   const end = Date.now();
