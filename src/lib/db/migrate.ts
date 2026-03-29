@@ -16,7 +16,7 @@ const runMigrate = async () => {
   const start = Date.now();
 
   await migrate(db, {
-    migrationsFolder: './db/drizzle',
+    migrationsFolder: './db/migrations',
   });
 
   const end = Date.now();

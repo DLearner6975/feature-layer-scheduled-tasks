@@ -17,8 +17,7 @@ if (!databaseUrl) {
 export default defineConfig({
   dialect: 'postgresql',
   schema: './src/lib/db/schema.ts',
-  // out: './db/migrations',
-  out: './db/drizzle',
+  out: './db/migrations',
   dbCredentials: {
     url: databaseUrl,
   },

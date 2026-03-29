@@ -5,22 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1774644895360,
-      "tag": "0000_damp_spectrum",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1775000000000,
-      "tag": "0001_align_feature_layer_legacy",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1774713497188,
-      "tag": "0002_bored_luke_cage",
+      "when": 1774814979221,
+      "tag": "0000_absurd_lorna_dane",
       "breakpoints": true
     }
   ]
